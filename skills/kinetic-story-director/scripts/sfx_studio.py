@@ -26,8 +26,8 @@ from typing import Any
 import numpy as np
 
 SR = 48000
-DEFAULT_SFX_LEVEL = 0.22
-DEFAULT_BGM_LEVEL = 0.045
+DEFAULT_SFX_LEVEL = 0.50   # Half of active voiceover RMS
+DEFAULT_BGM_LEVEL = 0.25   # Half of SFX RMS (= 0.25x voiceover)
 
 YT_SFX_QUERIES: dict[str, tuple[str, float]] = {
     "whoosh": ("short soft air whoosh transition sound effect no copyright", 0.45),
@@ -417,14 +417,20 @@ def load_bgm_bed(
     return tile_bgm_to_duration(generate_ambient_bed(max(4.0, dur_sec)), target_len), "dsp-fallback"
 
 
+def active_rms(samples: np.ndarray, floor: float = 0.015) -> float:
+    mask = np.abs(samples) > floor
+    active = samples[mask] if np.any(mask) else samples
+    return float(np.sqrt(np.mean(active ** 2))) if len(active) else 0.0
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build low-volume yt-dlp/DSP SFX + subtle BGM master mix (-14 LUFS).")
+    parser = argparse.ArgumentParser(description="Build balanced yt-dlp/DSP SFX (0.5x voice) + BGM (0.5x SFX) master mix (-14 LUFS).")
     parser.add_argument("project_dir", help="Project directory")
     parser.add_argument("--no-bed", action="store_true", help="Disable background music bed")
     parser.add_argument("--no-yt", action="store_true", help="Offline mode: skip yt-dlp and use fast DSP audio")
     parser.add_argument("--bgm-file", help="Optional custom local background music MP3/WAV path")
-    parser.add_argument("--sfx-level", type=float, default=DEFAULT_SFX_LEVEL, help=f"Low SFX mix multiplier (default {DEFAULT_SFX_LEVEL})")
-    parser.add_argument("--bgm-level", type=float, default=DEFAULT_BGM_LEVEL, help=f"Ultra-low full-video BGM gain (default {DEFAULT_BGM_LEVEL})")
+    parser.add_argument("--sfx-level", type=float, default=DEFAULT_SFX_LEVEL, help=f"SFX RMS relative to voiceover (default {DEFAULT_SFX_LEVEL} = half of voice)")
+    parser.add_argument("--bgm-level", type=float, default=None, help=f"BGM RMS relative to voiceover (default half of --sfx-level = {DEFAULT_BGM_LEVEL})")
     parser.add_argument("--yt-timeout", type=int, default=18, help="Max seconds per yt-dlp lookup (default 18)")
     parser.add_argument("--cache-dir", help="Optional audio cache directory override")
     args = parser.parse_args()
@@ -446,6 +452,11 @@ def main() -> None:
     cache_dir = Path(args.cache_dir).resolve() if args.cache_dir else default_audio_cache_dir()
     use_yt = (not args.no_yt) and (_ytdlp_cmd_base() is not None)
 
+    voice_stem = voice * 0.94
+    voice_rms = max(0.02, active_rms(voice_stem))
+    target_sfx_rms = voice_rms * args.sfx_level
+    bgm_ratio = args.bgm_level if args.bgm_level is not None else round(args.sfx_level * 0.5, 4)
+
     sfx_stem = np.zeros_like(voice)
     sfx_report: list[dict[str, Any]] = []
     sfx_cache: dict[str, tuple[np.ndarray, str]] = {}
@@ -460,9 +471,11 @@ def main() -> None:
         clip, src = sfx_cache[kind]
 
         masked = overlaps_word(t_sec, words)
-        duck_factor = 0.45 if masked else 1.0
-        eff_gain = ev_gain * args.sfx_level * duck_factor
-        scaled = clip * eff_gain
+        duck_factor = 0.72 if masked else 1.0
+        clip_rms = max(1e-4, active_rms(clip, floor=0.005))
+        desired_rms = target_sfx_rms * (ev_gain / 0.45) * duck_factor
+        scale = desired_rms / clip_rms
+        scaled = np.clip(clip * scale, -0.58, 0.58)
 
         idx = int(t_sec * SR)
         if idx < 0 or idx >= len(sfx_stem):
@@ -473,7 +486,7 @@ def main() -> None:
             "time": round(t_sec, 3),
             "kind": kind,
             "source": src,
-            "gain": round(eff_gain, 4),
+            "target_rms": round(desired_rms, 4),
             "ducked_for_speech": masked,
         })
 
@@ -482,7 +495,8 @@ def main() -> None:
 
     dur_sec = len(voice) / SR
     bgm_source = "disabled"
-    if args.no_bed or args.bgm_level <= 0:
+    actual_bgm_rms = 0.0
+    if args.no_bed or bgm_ratio <= 0:
         bed = np.zeros_like(voice)
     else:
         bgm_file = Path(args.bgm_file).resolve() if args.bgm_file else None
@@ -495,14 +509,13 @@ def main() -> None:
             bgm_file,
             args.yt_timeout,
         )
-        # Smooth continuous voice envelope ducking (~ -6 dB deeper under active speech)
-        speech_env = one_pole_lowpass(np.abs(voice), 6.0)
-        duck = np.where(speech_env > 0.015, 0.52, 1.0).astype(np.float32)
-        smooth_duck = one_pole_lowpass(duck, 4.5)
-        # Scale gently so continuous BGM stays subtly quieter than both voice and low SFX
-        bed = raw_bed * (args.bgm_level / 0.08) * smooth_duck
+        # Keep continuous BGM at exact half of SFX RMS (= 0.25x voiceover RMS) across full video
+        raw_rms = max(1e-5, float(np.sqrt(np.mean(raw_bed ** 2))))
+        target_bgm_rms = voice_rms * bgm_ratio
+        bed = (raw_bed * (target_bgm_rms / raw_rms)).astype(np.float32)
+        actual_bgm_rms = float(np.sqrt(np.mean(bed ** 2)))
 
-    pre_master = np.clip(voice * 0.94 + sfx_stem + bed, -0.98, 0.98)
+    pre_master = np.clip(voice_stem + sfx_stem + bed, -0.98, 0.98)
     raw_mix = out_dir / "pre_master.wav"
     master_wav = project_dir / "master_audio.wav"
     write_wav_mono(raw_mix, pre_master, SR)
@@ -520,13 +533,16 @@ def main() -> None:
 
     summary = {
         "sfx_level": args.sfx_level,
-        "bgm_level": args.bgm_level,
+        "bgm_level": bgm_ratio,
+        "voice_rms": round(voice_rms, 4),
+        "target_sfx_rms": round(target_sfx_rms, 4),
+        "actual_bgm_rms": round(actual_bgm_rms, 4),
         "bgm_source": bgm_source,
         "yt_dlp_enabled": use_yt,
         "events": sfx_report,
     }
     (out_dir / "sfx_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"[sfx_studio] Mix ready: {len(sfx_report)} low SFX (level={args.sfx_level}) + full BGM ({bgm_source}, level={args.bgm_level}) -> {master_wav.name} (-14 LUFS).")
+    print(f"[sfx_studio] Mix ready: voice={voice_rms:.3f}, SFX={target_sfx_rms:.3f} (0.5x voice), BGM={actual_bgm_rms:.3f} (0.5x SFX, {bgm_source}) -> {master_wav.name} (-14 LUFS).")
 
 
 if __name__ == "__main__":

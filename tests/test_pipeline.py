@@ -519,12 +519,16 @@ class PipelineTests(unittest.TestCase):
             )
             report = json.loads((proj / "out" / "sfx_report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["bgm_source"], "dsp-fallback")
-            self.assertLess(report["bgm_level"], report["sfx_level"])
+            self.assertAlmostEqual(report["sfx_level"], 0.50, places=2)
+            self.assertAlmostEqual(report["bgm_level"], 0.25, places=2)
+            self.assertAlmostEqual(report["target_sfx_rms"] / report["voice_rms"], 0.50, places=2)
+            self.assertAlmostEqual(report["actual_bgm_rms"] / report["target_sfx_rms"], 0.50, places=2)
             self.assertTrue((proj / "master_audio.wav").is_file())
             sfx_stem, _ = sfx_studio.read_wav_mono(proj / "out" / "sfx_stem.wav")
-            voice_rms = float(np.sqrt(np.mean(voice ** 2)))
-            sfx_rms = float(np.sqrt(np.mean(sfx_stem ** 2)))
-            self.assertGreater(voice_rms, sfx_rms)
+            sfx_active = sfx_studio.active_rms(sfx_stem, floor=0.005)
+            self.assertAlmostEqual(sfx_active / report["voice_rms"], 0.50, delta=0.08)
+            self.assertGreater(report["voice_rms"], sfx_active)
+            self.assertGreater(sfx_active, report["actual_bgm_rms"])
 
 
 if __name__ == "__main__":

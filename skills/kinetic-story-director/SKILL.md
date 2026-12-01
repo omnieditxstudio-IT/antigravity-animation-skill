@@ -75,7 +75,7 @@ Then build low-level non-robotic SFX (`yt-dlp` real YouTube clips cached locally
 ```bash
 python "<SKILL_DIR>/scripts/sfx_studio.py" "<project_dir>"
 ```
-Pass `--no-yt` for offline DSP fallback, or adjust `--sfx-level` (default `0.22`) / `--bgm-level` (default `0.045`).
+Pass `--no-yt` for offline DSP fallback, or adjust `--sfx-level` (default `0.50` = half of voice) / `--bgm-level` (default `0.25` = half of SFX).
 
 ### 6. Visual QA Gates (Before Final Render)
 1. **Gate 1 — Storyboard Stills:**
