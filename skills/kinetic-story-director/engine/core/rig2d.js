@@ -162,6 +162,17 @@ export const CHARACTER_LOOKS = {
   },
   pip: {
     skin: 'stick-expressive',
+    head: '#ffffff',
+    hair: '#18181b',
+    top: '#18181b',
+    bottom: '#18181b',
+    shoe: '#f97316',
+    ink: '#18181b',
+    accent: '#f97316',
+    hairStyle: 'none',
+  },
+  pip_light: {
+    skin: 'stick-expressive',
     head: '#fffcf5',
     hair: '#1c1427',
     top: '#f8fafc',
@@ -272,8 +283,9 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
     } else {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      // Outline pass for ink-toon & stick-expressive styles (keeps limbs legible on dark sets!)
-      if (skin === 'ink-toon' || isStick) {
+      // Outline pass for ink-toon & light stick-expressive styles (skip double outline when limb itself is dark ink)
+      const isDarkStickLimb = isStick && color.toLowerCase() === look.ink.toLowerCase();
+      if (skin === 'ink-toon' || (isStick && !isDarkStickLimb)) {
         ctx.strokeStyle = look.ink;
         ctx.lineWidth = width + (isStick ? 4.2 : 5) * g.scale;
         ctx.beginPath();
@@ -341,8 +353,9 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
       ctx.lineTo(g.shR.x, g.shR.y);
       ctx.stroke();
     };
-    drawStickBody(look.ink, 4.4);
-    drawStickBody(look.top, 0);
+    const isDarkStick = look.top.toLowerCase() === look.ink.toLowerCase();
+    drawStickBody(look.ink, isDarkStick ? 1.0 : 4.4);
+    if (!isDarkStick) drawStickBody(look.top, 0);
     ctx.restore();
   } else {
     // Neck connecting shoulder & head cleanly (prevents floating head gap)

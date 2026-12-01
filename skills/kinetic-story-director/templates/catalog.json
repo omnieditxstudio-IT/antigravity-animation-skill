@@ -36,13 +36,13 @@
       "danger": "#fb7185",
       "mint": "#34d399"
     },
-    "warm-slate": {
-      "bgDark": "#121622",
-      "bgLight": "#fffbf2",
-      "ink": "#1c1427",
-      "accent1": "#fbbf24",
-      "accent2": "#2dd4bf",
-      "danger": "#f43f5e",
+    "daylight-emerald": {
+      "bgDark": "#064e3b",
+      "bgLight": "#f4efe6",
+      "ink": "#18181b",
+      "accent1": "#f97316",
+      "accent2": "#10b981",
+      "danger": "#e11d48",
       "mint": "#34d399"
     }
   },
@@ -51,6 +51,7 @@
       "name": "Character Story & Callback",
       "best_for": "Personal hooks, psychology, habits, relatable comedy, storytelling Shorts",
       "opener_style": "character-acting",
+      "stage_world": "dusk-room",
       "character_look": "leo",
       "default_palette": "midnight-amber",
       "style_arc": ["character-acting", "collage-25d", "sketch-notebook", "editorial-motion", "spatial-3d", "character-acting"],
@@ -59,12 +60,13 @@
     },
     "stick-figure-acting": {
       "name": "Expressive Non-Robotic Stick Figure",
-      "best_for": "Fast-paced physical comedy, What-If premises, habit/productivity explainers with articulated stick-figure acting",
+      "best_for": "Bright daylight physical comedy, What-If premises, habit/productivity explainers with charcoal-ink stick-figure acting",
       "opener_style": "character-acting",
+      "stage_world": "studio-clean",
       "character_look": "pip",
-      "default_palette": "warm-slate",
-      "style_arc": ["character-acting", "sketch-notebook", "editorial-motion", "spatial-3d", "collage-25d", "character-acting"],
-      "transition_signature": ["whip_pan", "shutter_split", "zoom_through", "paper_tear", "iris_wipe"],
+      "default_palette": "daylight-emerald",
+      "style_arc": ["character-acting", "sketch-notebook", "editorial-motion", "collage-25d", "spatial-3d", "character-acting"],
+      "transition_signature": ["whip_pan", "shutter_split", "paper_tear", "zoom_through", "iris_wipe"],
       "camera_signature": ["push_in", "pan_left", "pull_out", "pan_right"]
     },
     "editorial-explainer": {

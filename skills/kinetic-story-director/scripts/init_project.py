@@ -76,6 +76,8 @@ def main() -> None:
     beats_cfg["template_id"] = tpl_id
     beats_cfg["palette_id"] = pal_id
     beats_cfg["palette"] = palette
+    if tpl.get("stage_world"):
+        beats_cfg["stage_world"] = tpl["stage_world"]
 
     arc = tpl["style_arc"]
     trans_sig = tpl["transition_signature"]

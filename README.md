@@ -22,7 +22,7 @@ A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Ant
 
 ---
 
-### 2. *The 2-Minute Rule* (`11.9s`, `1080x1920`, Non-Robotic Stick Figure + Props + SVG Assets)
+### 2. *The 2-Minute Rule* (`11.9s`, `1080x1920`, Daylight Stick Figure + Props + SVG Assets)
 
 <p align="center">
   <img src="docs/showcase/demo3_preview.gif" alt="Stick Figure Demo Preview" width="260" />
@@ -30,11 +30,11 @@ A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Ant
 
 <video src="docs/showcase/stick_figure_demo.mp4" controls width="280"></video>
 
-> **[Watch / Download Full MP4 with Audio & SFX (5.2 MB)](docs/showcase/stick_figure_demo.mp4)** · [Project Source (`examples/stick-figure-demo`)](examples/stick-figure-demo/beats.json)
+> **[Watch / Download Full MP4 with Audio & SFX](docs/showcase/stick_figure_demo.mp4)** · [Project Source (`examples/stick-figure-demo`)](examples/stick-figure-demo/beats.json)
 
-| Freeze (`stick-expressive`) | Timer (`sketch-notebook`) | Rocket (`editorial-motion`) | Eureka (`stick-expressive`) |
+| Studio (`stick-expressive`) | Chalkboard (`sketch-notebook`) | Daylight Chart (`editorial-motion`) | Outdoor Sky (`drawOutdoorStage`) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/showcase/frames/demo3_b1_pip_laptop.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b2_stopwatch.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b3_rocket.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b5_lightbulb.jpg" width="160" /> |
+| <img src="docs/showcase/frames/demo3_b1_pip_studio.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b2_stopwatch.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b3_rocket.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b5_lightbulb.jpg" width="160" /> |
 
 ---
 

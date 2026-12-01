@@ -167,6 +167,124 @@ export function drawRoomStage(ctx, w, h, tSec, opts = {}) {
   };
 }
 
+/** Clean bright daylight studio world — ideal contrast for bold charcoal stick figures. */
+export function drawDaylightStudioStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    wallTop = '#f8f4ec',
+    wallBot = '#ebe3d5',
+    floorColor = '#dfd4c1',
+    accent = '#10b981',
+    horizonY = h * 0.68,
+  } = opts;
+
+  ctx.save();
+  const wg = ctx.createLinearGradient(0, 0, 0, horizonY);
+  wg.addColorStop(0, wallTop);
+  wg.addColorStop(1, wallBot);
+  ctx.fillStyle = wg;
+  ctx.fillRect(0, 0, w, horizonY);
+
+  // Soft architectural skylight spotlight on back wall
+  const spot = ctx.createRadialGradient(w * 0.5, h * 0.36, 40, w * 0.5, h * 0.38, w * 0.65);
+  spot.addColorStop(0, 'rgba(255,255,255,0.75)');
+  spot.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, w, horizonY);
+
+  // Minimalist floating wall shelf / accent graphic frame
+  ctx.strokeStyle = 'rgba(24,24,27,0.08)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(w, horizonY);
+  ctx.stroke();
+
+  // Floor plane with subtle warm grid lines
+  ctx.fillStyle = floorColor;
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+  ctx.strokeStyle = 'rgba(24,24,27,0.06)';
+  ctx.lineWidth = 2;
+  for (let i = -5; i <= 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 + i * 90, horizonY);
+    ctx.lineTo(w * 0.5 + i * 280, h);
+    ctx.stroke();
+  }
+
+  // Subtle floating studio geometric shapes drifting smoothly in far background
+  ctx.fillStyle = colorWithAlpha(accent, 0.14);
+  const floatY = Math.sin(tSec * 1.1) * 14;
+  ctx.beginPath();
+  ctx.arc(w * 0.82, h * 0.24 + floatY, 76, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  return { horizonY };
+}
+
+/** Crisp outdoor daylight skyline/hillside stage — airy blue sky, drifting clouds, grass/ground. */
+export function drawOutdoorStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    skyTop = '#38bdf8',
+    skyBot = '#e0f2fe',
+    hillBack = '#6ee7b7',
+    hillFront = '#10b981',
+    groundColor = '#065f46',
+    horizonY = h * 0.67,
+  } = opts;
+
+  ctx.save();
+  const sg = ctx.createLinearGradient(0, 0, 0, horizonY);
+  sg.addColorStop(0, skyTop);
+  sg.addColorStop(1, skyBot);
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, 0, w, horizonY);
+
+  // Warm sun orb top-right
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.arc(w * 0.78, h * 0.20, 62, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Drifting stylized clouds
+  const cloudX = ((tSec * 22) % (w + 320)) - 160;
+  for (const [cx, cy, s] of [[cloudX, h * 0.19, 1.0], [(cloudX + w * 0.55) % (w + 320) - 160, h * 0.29, 0.8]]) {
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 34 * s, cy - 10 * s, 44 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 72 * s, cy, 34 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Rolling parallax hills
+  ctx.fillStyle = hillBack;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(w * 0.28, horizonY - 110, w * 0.62, horizonY - 30);
+  ctx.quadraticCurveTo(w * 0.85, horizonY + 10, w, horizonY - 60);
+  ctx.lineTo(w, horizonY + 40);
+  ctx.lineTo(0, horizonY + 40);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = hillFront;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY - 25);
+  ctx.quadraticCurveTo(w * 0.42, horizonY + 25, w, horizonY - 50);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Foreground path/ground deck
+  ctx.fillStyle = groundColor;
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+  ctx.restore();
+
+  return { horizonY };
+}
+
 /** Draw grounded desk/table with real legs and floor shadow. */
 export function drawDeskProp(ctx, x, y, w, h, floorY, opts = {}) {
   const { top = '#4b3b34', leg = '#2c2320', rim = '#ffd6a5' } = opts;
