@@ -28,11 +28,16 @@ Read [references/viral-story-formulas.md](references/viral-story-formulas.md), [
 
 All scripts live in `scripts/` inside this skill directory (`<SKILL_DIR>/scripts/`).
 
+### 0. Intake & Aspect Ratio Gate
+When the skill is invoked with a topic, script, or voiceover file:
+- **Ask for aspect ratio once if missing:** If the user has not already specified **`9:16`** (1080x1920 for Reels/Shorts/TikTok) or **`16:9`** (1920x1080 for YouTube), ask once upfront before storyboarding or rendering, then proceed cleanly according to the user's intent without re-asking during revisions.
+- **Preserve supplied voiceover:** If a user-supplied `.mp3`/`.wav` voiceover exists in the project folder, align it with `--input-audio "<file>"` rather than regenerating narration.
+
 ### 1. Scaffold Project
 ```bash
 python "<SKILL_DIR>/scripts/init_project.py" "<project_dir>"
 ```
-Pick native aspect ratio upfront (`9:16` 1080x1920 for Reels/Shorts/TikTok, or `16:9` 1920x1080 for YouTube).
+Set `"aspect_ratio": "9:16"` or `"16:9"` in `beats.json`.
 
 ### 2. Retention Script & Multi-Style Beat Plan (`beats.json`)
 Write `beats.json` using curiosity-loop pacing and **dynamic multi-style switching**:
