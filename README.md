@@ -69,14 +69,17 @@ A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Ant
 
 ## Requirements & Install
 
-- **Node.js 20+**
-- **Python 3.10+** (`pip install numpy pillow requests playwright faster-whisper torch` + `playwright install chromium`)
-- **FFmpeg & FFprobe** on `PATH`
-- **ElevenLabs** (`ELEVENLABS_API_KEY` or an exported `.mp3`/`.wav` file)
+- **Windows One-Click Setup:** Run [`requirement.bat`](requirement.bat) — it checks what is already installed (`Node.js 20+`, `Python 3.10+`, `FFmpeg/FFprobe`, pip packages, Playwright Chromium, and `agy`/`claude`/`codex`/`opencode` CLIs), installs **only** what is missing, runs self-tests, and can launch the Web Studio UI directly.
+- **Manual Requirements:** **Node.js 20+**, **Python 3.10+** (`pip install numpy pillow requests playwright faster-whisper torch yt-dlp` + `playwright install chromium`), **FFmpeg & FFprobe** on `PATH`, plus **ElevenLabs** or an attached `.mp3`/`.wav` voiceover.
 
-Open this repo directly in Antigravity (auto-discovered via [`.agents/skills.json`](.agents/skills.json)), or install globally into Antigravity / Claude Code / Codex:
+Open this repo directly in Antigravity (auto-discovered via [`.agents/skills.json`](.agents/skills.json)), or install globally into Antigravity / Claude Code / Codex / OpenCode:
 ```bash
 npx skills add omnieditxstudio-IT/antigravity-animation-skill -y
+```
+
+Launch the **Web Studio Workbench** (template & ratio picker, voiceover attachment, video name/format + Explorer output dir picker, script + creative guidance intake, agent selector for `agy`/`claude`/`codex`/`opencode`, live time estimator, streaming terminal, and video viewer):
+```bash
+python skills/kinetic-story-director/scripts/studio_server.py
 ```
 
 ---
@@ -89,6 +92,7 @@ Every completed render is cached in a local SQLite database (`~/.kinetic-studio/
 | :--- | :--- | :--- |
 | `character-story` | `character-acting` (`leo`) | Personal hooks, psychology, habits, comedy & callbacks |
 | `stick-figure-acting` | `character-acting` (`pip`) | Expressive stick-figure comedy, What-If & habit explainers |
+| `animal-story` | `character-acting` (`fox`) | Nature & wildlife fables, habit stories & fox/cat mascot explainers |
 | `editorial-explainer` | `collage-25d` (`aria`) | History, business breakdowns, viral essays & comparisons |
 | `blueprint-breakdown` | `sketch-notebook` (`sketch`) | Science, engineering, mechanisms & AI/code explainers |
 | `kinetic-3d-hook` | `spatial-3d` (`aria`) | High-retention curiosity hooks & architecture/scale reveals |
@@ -99,7 +103,7 @@ Every completed render is cached in a local SQLite database (`~/.kinetic-studio/
 
 ### 1. Analyze Old Plans & Pick a Template
 ```bash
-# Inspect cached old visual plans + fresh replan blueprint (or list all 5 templates)
+# Inspect cached old visual plans + fresh replan blueprint (or list all 6 templates)
 python skills/kinetic-story-director/scripts/history_db.py analyze
 python skills/kinetic-story-director/scripts/init_project.py --list-templates
 

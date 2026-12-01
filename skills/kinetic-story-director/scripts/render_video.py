@@ -134,13 +134,43 @@ def run_motion_grid(page: Any, timeline: dict[str, Any], out_dir: Path) -> None:
     print(f"[render_video] Motion flipbook grid saved: {sheet_path} ({len(items)} frames)")
 
 
-def run_full_render(page: Any, project_dir: Path, timeline: dict[str, Any], out_dir: Path) -> Path:
+def _safe_export_stem(raw: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9._-]+", "-", (raw or "video").strip()).strip("-.")
+    return clean[:64] or "video"
+
+
+def convert_video_format(mp4_path: Path, fmt: str, out_dir: Path, name_stem: str) -> Path:
+    """Transcode finished H.264/AAC MP4 master cleanly into requested container format."""
+    fmt = fmt.lower().lstrip(".")
+    target = out_dir / f"{name_stem}.{fmt}"
+    if fmt == "mp4":
+        return target
+    if fmt == "mov":
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", str(target)]
+    elif fmt == "mkv":
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-c:v", "copy", "-c:a", "copy", str(target)]
+    elif fmt == "webm":
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0", "-c:a", "libopus", str(target)]
+    elif fmt == "gif":
+        cmd = [
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path),
+            "-vf", "fps=15,scale=min(720\\,iw):-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+            str(target),
+        ]
+    else:
+        raise ValueError(f"Unsupported output format: {fmt}")
+    subprocess.run(cmd, check=True)
+    return target
+
+
+def run_full_render(page: Any, project_dir: Path, timeline: dict[str, Any], out_dir: Path, fmt: str | None = None, output_name: str | None = None) -> Path:
     fps = int(timeline["fps"])
     w, h = int(timeline["width"]), int(timeline["height"])
     total_frames = int(timeline["total_frames"])
-    slug = timeline.get("slug", "video")
-    silent_mp4 = out_dir / f"{slug}_silent.mp4"
-    final_mp4 = out_dir / f"{slug}.mp4"
+    stem = _safe_export_stem(output_name or timeline.get("output_name") or timeline.get("slug", "video"))
+    export_fmt = (fmt or timeline.get("output_format") or "mp4").lower().lstrip(".")
+    silent_mp4 = out_dir / f"{stem}_silent.mp4"
+    final_mp4 = out_dir / f"{stem}.mp4"
 
     # Capture deterministic PNG stream piped directly to ffmpeg (zero 100GB temp bundles!)
     ff_cmd = [
@@ -187,8 +217,9 @@ def run_full_render(page: Any, project_dir: Path, timeline: dict[str, Any], out_
         silent_mp4.replace(final_mp4)
 
     qa = run_technical_qa(final_mp4, w, h, float(timeline["duration_sec"]), out_dir)
-    print(f"[render_video] Exported: {final_mp4} | QA passed: {qa['passed']}")
-    return final_mp4
+    exported = convert_video_format(final_mp4, export_fmt, out_dir, stem)
+    print(f"[render_video] Exported: {exported} | QA passed: {qa['passed']}")
+    return exported
 
 
 def run_technical_qa(mp4_path: Path, expected_w: int, expected_h: int, expected_dur: float, out_dir: Path) -> dict[str, Any]:
@@ -243,6 +274,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Preview, storyboard, motion-grid, or render MP4.")
     parser.add_argument("project_dir", help="Project directory containing timeline.json and scenes.js")
     parser.add_argument("--mode", choices=["serve", "stills", "motion-grid", "render"], default="stills")
+    parser.add_argument("--format", choices=["mp4", "mov", "webm", "mkv", "gif"], help="Output container/format override")
+    parser.add_argument("--output-name", help="Output video filename stem override")
     parser.add_argument("--no-history", action="store_true", help="Do not record completed render into history DB")
     parser.add_argument("--db", help="Optional custom SQLite history DB path")
     args = parser.parse_args()
@@ -277,7 +310,7 @@ def main() -> None:
             elif args.mode == "render":
                 run_stills(page, timeline, out_dir)
                 run_motion_grid(page, timeline, out_dir)
-                run_full_render(page, project_dir, timeline, out_dir)
+                run_full_render(page, project_dir, timeline, out_dir, fmt=args.format, output_name=args.output_name)
                 qa_path = out_dir / "render_qa.json"
                 if not args.no_history and qa_path.is_file() and json.loads(qa_path.read_text(encoding="utf-8")).get("passed"):
                     db_path = Path(args.db).resolve() if args.db else None

@@ -44,6 +44,15 @@
       "accent2": "#10b981",
       "danger": "#e11d48",
       "mint": "#34d399"
+    },
+    "meadow-terracotta": {
+      "bgDark": "#1b3a2b",
+      "bgLight": "#fbf6eb",
+      "ink": "#261a14",
+      "accent1": "#ea580c",
+      "accent2": "#16a34a",
+      "danger": "#e11d48",
+      "mint": "#34d399"
     }
   },
   "templates": {
@@ -98,6 +107,17 @@
       "style_arc": ["spatial-3d", "character-acting", "editorial-motion", "collage-25d", "sketch-notebook"],
       "transition_signature": ["flash_cut", "zoom_through", "iris_wipe", "paper_tear"],
       "camera_signature": ["pull_out", "push_in", "pan_right", "pan_left"]
+    },
+    "animal-story": {
+      "name": "Animal Fable & Nature",
+      "best_for": "Nature & wildlife stories, habit fables, playful fox/cat mascot explainers",
+      "opener_style": "character-acting",
+      "stage_world": "outdoor-city",
+      "character_look": "fox",
+      "default_palette": "meadow-terracotta",
+      "style_arc": ["character-acting", "collage-25d", "editorial-motion", "sketch-notebook", "spatial-3d", "character-acting"],
+      "transition_signature": ["iris_wipe", "paper_tear", "whip_pan", "zoom_through", "shutter_split"],
+      "camera_signature": ["pan_right", "push_in", "pull_out", "pan_left"]
     }
   }
 }

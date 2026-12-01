@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kinetic Story Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- LEFT: WARM ARCHIVAL PAPER STUDIO FORM -->
+    <section class="atelier" aria-label="Production Brief">
+      <header class="atelier-head">
+        <div>
+          <h1 class="wordmark">Kinetic Story <em>Studio</em></h1>
+          <p class="history-note" id="historyNote">Checking visual plan history…</p>
+        </div>
+        <div class="segmented ratio-seg" role="group" aria-label="Aspect Ratio">
+          <button type="button" class="seg-btn active" data-ratio="9:16">9:16 Vertical</button>
+          <button type="button" class="seg-btn" data-ratio="16:9">16:9 Widescreen</button>
+        </div>
+      </header>
+
+      <div class="atelier-scroll">
+        <!-- TEMPLATE & DIRECTION -->
+        <div class="field-group">
+          <div class="label-row">
+            <label for="templateSelect">Visual template</label>
+            <span class="field-meta" id="templateWorldMeta">Auto-selected for maximum novelty</span>
+          </div>
+          <div class="select-row">
+            <select id="templateSelect" aria-label="Visual template"></select>
+            <div class="swatch-strip" id="templateSwatches" aria-hidden="true"></div>
+          </div>
+          <p class="field-caption" id="templateDesc"></p>
+        </div>
+
+        <!-- VOICEOVER FILE -->
+        <div class="field-group">
+          <div class="label-row">
+            <label for="voiceInput">Voiceover audio <span class="req">*</span></label>
+            <span class="field-meta" id="voiceMeta">MP3, WAV, M4A, OGG</span>
+          </div>
+          <label class="dropzone" id="dropzone" for="voiceInput">
+            <input type="file" id="voiceInput" accept=".mp3,.wav,.m4a,.ogg,.aac,.flac,audio/*" hidden />
+            <div class="drop-empty" id="dropEmpty">
+              <strong>Drop voiceover file</strong> or click to browse
+            </div>
+            <div class="drop-filled" id="dropFilled" hidden>
+              <div class="audio-head">
+                <span class="audio-file" id="audioFilename">voice.wav</span>
+                <button type="button" class="link-btn" id="removeAudioBtn">Replace file</button>
+              </div>
+              <audio id="audioPreview" controls preload="metadata"></audio>
+            </div>
+          </label>
+        </div>
+
+        <!-- OUTPUT NAME & FORMAT -->
+        <div class="field-group">
+          <div class="label-row">
+            <label for="videoNameInput">Video name &amp; format <span class="req">*</span></label>
+            <span class="field-meta">Filename without extension + export container</span>
+          </div>
+          <div class="name-format-row">
+            <input type="text" id="videoNameInput" class="text-input" placeholder="e.g. fox-morning-routine" maxlength="64" />
+            <select id="videoFormatSelect" aria-label="Video export format">
+              <option value="mp4">.mp4 (H.264)</option>
+              <option value="mov">.mov (QuickTime)</option>
+              <option value="webm">.webm (VP9)</option>
+              <option value="mkv">.mkv (Matroska)</option>
+              <option value="gif">.gif (Animated)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- OUTPUT DIRECTORY (EXPLORER PICKER) -->
+        <div class="field-group">
+          <div class="label-row">
+            <label for="outputDirSelect">Output directory <span class="req">*</span></label>
+            <span class="field-meta">Where the rendered file is saved</span>
+          </div>
+          <div class="dir-row">
+            <select id="outputDirSelect" aria-label="Output directory"></select>
+            <button type="button" class="btn-secondary dir-btn" id="browseDirBtn">Browse Explorer…</button>
+          </div>
+          <p class="field-caption" id="outputDestCaption"></p>
+        </div>
+
+        <!-- SCRIPT -->
+        <div class="field-group">
+          <div class="label-row">
+            <label for="scriptInput">Narration script <span class="req">*</span></label>
+            <span class="field-meta" id="scriptMeta">0 words · ~0s spoken</span>
+          </div>
+          <textarea id="scriptInput" class="text-input" rows="4" placeholder="Paste the full spoken script here. Word timings will sync automatically to your attached audio…"></textarea>
+        </div>
+
+        <!-- AGENT GUIDANCE -->
+        <div class="field-group">
+          <div class="label-row">
+            <label for="guidanceInput">Guidance for agent <span class="req">*</span></label>
+            <span class="field-meta">Tone, pacing, visual metaphors &amp; framing notes</span>
+          </div>
+          <textarea id="guidanceInput" class="text-input" rows="3" placeholder="e.g. Start in a bright daylight studio, keep cuts snappy around 1.8s, emphasize numbers with bold ink highlights…"></textarea>
+        </div>
+
+        <!-- AGENT SELECTION -->
+        <div class="field-group">
+          <div class="label-row">
+            <label>AI production agent <span class="req">*</span></label>
+            <span class="field-meta" id="agentMeta">Auto-detected from local CLI</span>
+          </div>
+          <div class="segmented agent-seg" id="agentBar" role="group" aria-label="AI Production Agent"></div>
+        </div>
+      </div>
+
+      <footer class="atelier-foot">
+        <div class="est-block">
+          <div class="est-line">
+            Est. build time: <strong id="estTotal">~1m 40s</strong>
+            <span class="est-sub" id="estSub">1080×1920 · 30 fps</span>
+          </div>
+          <div class="validation-note" id="validationNote">Attach voiceover, paste script, and enter guidance to begin.</div>
+        </div>
+
+        <div class="cta-row">
+          <button type="button" class="btn-secondary" id="cancelBtn" hidden>Stop</button>
+          <button type="button" class="btn-primary" id="startBtn" disabled>Start Production</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- RIGHT: QUIET DARKROOM MONITOR & LIVE TERMINAL -->
+    <aside class="console-pane" aria-label="Terminal and Video Output">
+      <div class="progress-rail"><div class="progress-fill" id="progressFill"></div></div>
+
+      <div class="console-head">
+        <div>
+          <div class="console-status" id="jobHeadline">Idle</div>
+          <div class="console-phase" id="phaseText">Waiting for production brief</div>
+        </div>
+        <div class="clock-pair">
+          <span>Elapsed <strong id="clockElapsed">00:00</strong></span>
+          <span>Est. left <strong id="clockRemaining">--:--</strong></span>
+        </div>
+      </div>
+
+      <div class="terminal-wrap">
+        <div class="terminal-tools">
+          <span class="terminal-label">Live Terminal Output</span>
+          <div class="terminal-actions">
+            <label class="auto-scroll"><input type="checkbox" id="autoScrollChk" checked /> Auto-scroll</label>
+            <button type="button" class="text-btn" id="copyLogBtn">Copy</button>
+            <button type="button" class="text-btn" id="clearLogBtn">Clear</button>
+          </div>
+        </div>
+        <div class="terminal-log" id="terminalLog" role="log" aria-live="polite">
+          <div class="log-line info"><span class="log-ts">00:00</span> Ready. Complete the brief on the left and press Start Production.</div>
+        </div>
+      </div>
+
+      <div class="deliverables" id="outputPanel" hidden>
+        <div class="deliv-head">
+          <span id="videoNameLabel">Output Deliverables</span>
+          <div class="deliv-links">
+            <span class="deliv-score" id="noveltyBadge"></span>
+            <a id="downloadLink" class="text-btn" download hidden>Download MP4</a>
+          </div>
+        </div>
+        <video id="finalVideo" controls playsinline hidden></video>
+        <div class="qa-row" id="qaThumbs"></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close preview">×</button>
+    <img id="lightboxImg" alt="QA Preview" />
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

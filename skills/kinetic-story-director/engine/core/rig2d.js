@@ -182,6 +182,38 @@ export const CHARACTER_LOOKS = {
     accent: '#fbbf24',
     hairStyle: 'none',
   },
+  fox: {
+    skin: 'ink-toon',
+    head: '#ea580c',
+    hair: '#ea580c',
+    top: '#ea580c',
+    bottom: '#c2410c',
+    shoe: '#261a14',
+    ink: '#261a14',
+    accent: '#fed7aa',
+    muzzle: '#fff7ed',
+    tailTip: '#fff7ed',
+    ears: 'fox',
+    tail: 'bushy',
+    whiskers: true,
+    hairStyle: 'none',
+  },
+  tabby: {
+    skin: 'ink-toon',
+    head: '#f59e0b',
+    hair: '#f59e0b',
+    top: '#fef3c7',
+    bottom: '#d97706',
+    shoe: '#fffbeb',
+    ink: '#292018',
+    accent: '#ea580c',
+    muzzle: '#fffbeb',
+    tailTip: '#fef3c7',
+    ears: 'cat',
+    tail: 'curved',
+    whiskers: true,
+    hairStyle: 'none',
+  },
 };
 
 /** Compute solved rig geometry in world space so props & cameras can bind to joints/hands. */
@@ -320,6 +352,11 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
     drawLimb(g.shR, g.armR, shadeHex(look.top, -18), armW, true, pose.handR || 'open');
   }
 
+  // Animal tail behind hips/legs with secondary lag
+  if (look.tail) {
+    drawAnimalTail(ctx, g, pose, look);
+  }
+
   // Legs
   const legHipOff = isStick ? 3 * g.scale : 6 * g.scale;
   drawLimb({ x: g.hip.x - (g.yaw >= 0 ? legHipOff : -legHipOff), y: g.hip.y }, g.legL, shadeHex(look.bottom, g.yaw >= 0 ? -12 : 0), legW, false);
@@ -386,8 +423,15 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
       ctx.lineWidth = (isSketch ? 3.2 : 3.8) * g.scale;
       ctx.stroke();
     }
-    // Directional warm rim line inside lit silhouette edge
-    if (rimSide !== 0) {
+    // Animal cream belly bib OR human silhouette rim highlight
+    if (look.ears && look.muzzle) {
+      ctx.fillStyle = look.muzzle;
+      ctx.beginPath();
+      const bellyCx = (g.shoulder.x + g.hip.x) * 0.5 + g.yaw * torsoTopW * 0.25;
+      const bellyCy = (g.shoulder.y + g.hip.y) * 0.5 + 4 * g.scale;
+      ctx.ellipse(bellyCx, bellyCy, torsoTopW * 0.52, g.torsoLen * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (rimSide !== 0) {
       ctx.strokeStyle = rimColor;
       ctx.lineWidth = 3 * g.scale;
       ctx.globalAlpha = 0.72;
@@ -402,8 +446,8 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
     ctx.restore();
   }
 
-  // Secondary overlapping scarf/drawstring tail lagging behind motion
-  if (look.accent) {
+  // Secondary overlapping scarf/drawstring tail lagging behind motion (human outfits)
+  if (look.accent && !look.ears) {
     ctx.save();
     ctx.strokeStyle = look.accent;
     ctx.lineWidth = 5 * g.scale;
@@ -435,6 +479,39 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
   return g;
 }
 
+function drawAnimalTail(ctx, g, pose, look) {
+  const dir = g.yaw >= 0 ? -1 : 1;
+  const sway = (pose.sway ?? 0) * 18 + Math.sin((pose.tSec ?? pose.jumpY ?? 0) * 3.4) * 8;
+  const s = g.scale;
+  const baseX = g.hip.x + dir * 10 * s;
+  const baseY = g.hip.y + 4 * s;
+  const tipX = baseX + dir * (look.tail === 'bushy' ? 62 : 52) * s + sway * s;
+  const tipY = baseY - (look.tail === 'bushy' ? 42 : 50) * s;
+  const midX = (baseX + tipX) * 0.5 + dir * 14 * s;
+  const midY = baseY + 12 * s;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = look.ink;
+  ctx.lineWidth = (look.tail === 'bushy' ? 28 : 16) * s;
+  ctx.beginPath();
+  ctx.moveTo(baseX, baseY);
+  ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+  ctx.stroke();
+
+  ctx.strokeStyle = look.head;
+  ctx.lineWidth = (look.tail === 'bushy' ? 21 : 10) * s;
+  ctx.stroke();
+
+  if (look.tailTip) {
+    ctx.fillStyle = look.tailTip;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, (look.tail === 'bushy' ? 11 : 6) * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawHeadAndFace(ctx, g, pose, look, skin, rimSide, rimColor) {
   const { headCenter, headR, sx, sy, yaw, scale } = g;
   const rx = headR * lerp(1.0, 0.9, Math.abs(yaw)) * sx;
@@ -457,6 +534,39 @@ function drawHeadAndFace(ctx, g, pose, look, skin, rimSide, rimColor) {
   const headScale = skin === 'stick-expressive' ? 1.12 : 1.0;
   const hrx = rx * headScale;
   const hry = ry * headScale;
+
+  // Animal pointed ears behind head edge (inherits head tilt & depth yaw)
+  if (look.ears) {
+    const earH = (look.ears === 'fox' ? 0.96 : 0.78) * hry;
+    const earW = (look.ears === 'fox' ? 0.38 : 0.34) * hrx;
+    [-1, 1].forEach((side) => {
+      const ex = side * hrx * 0.56 + yaw * hrx * 0.12;
+      const ey = -hry * 0.72;
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(side * 0.26);
+      ctx.beginPath();
+      ctx.moveTo(-earW, hry * 0.24);
+      ctx.lineTo(0, -earH);
+      ctx.lineTo(earW, hry * 0.24);
+      ctx.closePath();
+      ctx.fillStyle = look.head;
+      ctx.fill();
+      ctx.strokeStyle = look.ink;
+      ctx.lineWidth = 3.2 * scale;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-earW * 0.52, hry * 0.14);
+      ctx.lineTo(0, -earH * 0.62);
+      ctx.lineTo(earW * 0.52, hry * 0.14);
+      ctx.closePath();
+      ctx.fillStyle = look.accent || look.muzzle || '#fed7aa';
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
   if (skin === 'sketch-rough') {
     drawRoughEllipse(ctx, 0, 0, hrx * 2, hry * 2, {
       fill: look.head,
@@ -506,6 +616,34 @@ function drawHeadAndFace(ctx, g, pose, look, skin, rimSide, rimColor) {
 
   // Face features shift cleanly with yaw
   const faceX = yaw * rx * 0.34;
+  if (look.muzzle) {
+    ctx.fillStyle = look.muzzle;
+    ctx.beginPath();
+    ctx.ellipse(faceX, hry * 0.38, hrx * 0.62, hry * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Cute animal nose
+    ctx.fillStyle = look.ink;
+    ctx.beginPath();
+    ctx.moveTo(faceX - 4.5 * scale, ry * 0.11);
+    ctx.lineTo(faceX + 4.5 * scale, ry * 0.11);
+    ctx.lineTo(faceX, ry * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    if (look.whiskers) {
+      ctx.strokeStyle = look.ink;
+      ctx.lineWidth = 1.6 * scale;
+      ctx.globalAlpha = 0.55;
+      [-1, 1].forEach((side) => {
+        for (const dy of [-2, 4]) {
+          ctx.beginPath();
+          ctx.moveTo(faceX + side * hrx * 0.42, ry * 0.28 + dy * scale);
+          ctx.lineTo(faceX + side * hrx * 0.98, ry * 0.22 + dy * 1.8 * scale);
+          ctx.stroke();
+        }
+      });
+      ctx.globalAlpha = 1;
+    }
+  }
   const eyeSpread = rx * 0.32 * lerp(1, 0.72, Math.abs(yaw));
   const eyeY = -ry * 0.06;
   const expr = pose.expr || 'neutral';

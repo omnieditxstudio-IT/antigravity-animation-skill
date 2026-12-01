@@ -26,7 +26,7 @@ Read [references/viral-story-formulas.md](references/viral-story-formulas.md), [
 
 ## End-to-End Pipeline
 
-All scripts live in `scripts/` inside this skill directory (`<SKILL_DIR>/scripts/`).
+All scripts live in `scripts/` inside this skill directory (`<SKILL_DIR>/scripts/`). For browser-driven intake (template, voiceover upload, script, creative guidance, agent selection, live terminal, and time estimator), launch [`studio_server.py`](scripts/studio_server.py); when executing a generated `PRODUCTION_BRIEF.md`, treat all pre-supplied brief fields as final and run non-interactively through `--mode render`.
 
 ### 0. Intake Gate (Aspect Ratio, Template & Variety History)
 When invoked with a topic, script, or voiceover file:
@@ -35,7 +35,7 @@ When invoked with a topic, script, or voiceover file:
    ```bash
    python "<SKILL_DIR>/scripts/history_db.py" analyze
    ```
-   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 5 built-in templates (`character-story`, `stick-figure-acting`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
+   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 6 built-in templates (`character-story`, `stick-figure-acting`, `animal-story`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
 3. **Preserve Supplied Voiceover:** If a user-supplied `.mp3`/`.wav` voiceover exists in the project folder, align it with `--input-audio "<file>"` rather than regenerating narration.
 
 ### 1. Scaffold Project
@@ -71,10 +71,11 @@ Write `<project_dir>/scenes.js` importing shared deterministic primitives from `
 - `styles.js`: `drawRoomStage`, `drawAnimatedSplineChart`, `drawHighlightedHeadline`, `drawSketchNode`, `drawTornPaperCard`, `drawBox3D`
 - `lighting.js`: `drawLightVeil`, `drawDustMotes`, `drawVignette`
 
-Then build tactile SFX and `-14 LUFS` master audio:
+Then build low-level non-robotic SFX (`yt-dlp` real YouTube clips cached locally with automatic DSP fallback, plus animal SFX `chirp`/`meow`/`bark`/`rustle`/`footstep`) and even lower voice-ducked continuous BGM mastered to `-14 LUFS`:
 ```bash
 python "<SKILL_DIR>/scripts/sfx_studio.py" "<project_dir>"
 ```
+Pass `--no-yt` for offline DSP fallback, or adjust `--sfx-level` (default `0.22`) / `--bgm-level` (default `0.045`).
 
 ### 6. Visual QA Gates (Before Final Render)
 1. **Gate 1 — Storyboard Stills:**

@@ -105,6 +105,8 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
     return {
         "title": beats_cfg.get("title", "Untitled Explainer"),
         "slug": beats_cfg.get("slug", "explainer"),
+        "output_name": beats_cfg.get("output_name", beats_cfg.get("slug", "explainer")),
+        "output_format": beats_cfg.get("output_format", "mp4"),
         "template_id": beats_cfg.get("template_id", "custom"),
         "palette_id": beats_cfg.get("palette_id", "custom"),
         "stage_world": beats_cfg.get("stage_world", "custom"),

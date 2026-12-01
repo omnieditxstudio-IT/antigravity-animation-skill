@@ -87,6 +87,8 @@ def main() -> None:
         b["style"] = arc[i % len(arc)]
         b["shot_size"] = shots[i % len(shots)]
         b["camera"] = {"move": cam_sig[i % len(cam_sig)], "zoom_start": 1.04, "zoom_end": 1.12}
+        if tpl.get("stage_world") and b["style"] == "character-acting":
+            b["stage_world"] = tpl["stage_world"]
         if i == 0:
             b["transition"] = {"kind": "cut"}
         else:

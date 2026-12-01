@@ -456,6 +456,7 @@ def replan_beats_config(beats_cfg: dict[str, Any], cooldown_window: int = 2, db_
         b["style"] = arc[i % len(arc)]
         b["shot_size"] = shots[i % len(shots)]
         b["camera"] = {**(b.get("camera") or {}), "move": cam_sig[i % len(cam_sig)]}
+        b.pop("stage_world", None)
         if b["style"] == "character-acting":
             b["stage_world"] = bp["stage_world"] if i == 0 else (
                 "outdoor-city" if bp["stage_world"] != "outdoor-city" else "studio-clean"

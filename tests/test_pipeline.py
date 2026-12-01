@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +27,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import history_db  # noqa: E402
 import plan_and_audit  # noqa: E402
 import sfx_studio  # noqa: E402
+import studio_server  # noqa: E402
 import voice_sync  # noqa: E402
 
 
@@ -366,6 +369,162 @@ class PipelineTests(unittest.TestCase):
             self.assertGreaterEqual(report["novelty_score"], 80)
             self.assertNotEqual(after_cfg["template_id"], "character-story")
             self.assertNotEqual(after_cfg["beats"][0]["style"], "character-acting")
+
+    def test_studio_server_validation_estimator_and_http_flow(self) -> None:
+        # 1. Time estimator sanity
+        est = studio_server.estimate_production_time(20.0, 50, agent_id="agy", ratio="9:16")
+        self.assertEqual(est["estimated_frames"], 600)
+        self.assertEqual(est["resolution"], "1080x1920")
+        self.assertGreater(est["total_sec"], 60)
+        self.assertEqual(sum(est["stages"].values()), est["total_sec"])
+
+        # 2. Strict all-fields validation
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wav_file = tmp / "sample.wav"
+            voice_sync.write_wav_mono(wav_file, np.zeros(48000, dtype=np.float32), 48000)
+
+            missing_errs = studio_server.validate_job_payload({}, None)
+            self.assertGreaterEqual(len(missing_errs), 7)
+
+            valid_errs = studio_server.validate_job_payload({
+                "template_id": "auto",
+                "ratio": "9:16",
+                "agent": "agy",
+                "video_name": "fox-demo",
+                "video_format": "mp4",
+                "output_dir": str(tmp),
+                "guidance": "Use crisp daylight contrast and snappy cuts.",
+                "script": "Wait two seconds before answering your phone.",
+            }, wav_file)
+            self.assertEqual(valid_errs, [])
+
+            # 3. Non-interactive agent CLI builders
+            brief = tmp / "PRODUCTION_BRIEF.md"
+            brief.write_text("# Brief", encoding="utf-8")
+            self.assertIn("--dangerously-skip-permissions", studio_server.build_agent_command("agy", brief, REPO_ROOT))
+            self.assertIn("--dangerously-skip-permissions", studio_server.build_agent_command("claude", brief, REPO_ROOT))
+            self.assertIn("--dangerously-bypass-approvals-and-sandbox", studio_server.build_agent_command("codex", brief, REPO_ROOT))
+            oc_cmd = studio_server.build_agent_command("opencode", brief, REPO_ROOT)
+            self.assertIn("run", oc_cmd)
+            self.assertIn("--auto", oc_cmd)
+
+            # 4. Live HTTP endpoints (HTML, bootstrap, upload, 400 validation, Range request, path guard)
+            projects_dir = tmp / "Projects"
+            httpd, port, _mgr = studio_server.start_studio_server(port=0, projects_dir=projects_dir)
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/") as r:
+                    html = r.read().decode("utf-8")
+                    self.assertEqual(r.status, 200)
+                    self.assertIn("Kinetic Story", html)
+
+                with urllib.request.urlopen(f"{base}/api/bootstrap") as r:
+                    boot = json.loads(r.read().decode("utf-8"))
+                    self.assertIn("stick-figure-acting", boot["templates"])
+                    self.assertEqual(len(boot["agents"]), 4)
+                    self.assertIn("opencode", {a["id"] for a in boot["agents"]})
+                    self.assertGreaterEqual(len(boot["output_dirs"]), 1)
+                    self.assertIn("mov", boot["video_formats"])
+
+                req_up = urllib.request.Request(
+                    f"{base}/api/voiceover",
+                    data=wav_file.read_bytes(),
+                    headers={"Content-Type": "application/octet-stream", "X-Filename": "sample.wav"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_up) as r:
+                    up_meta = json.loads(r.read().decode("utf-8"))
+                    self.assertEqual(up_meta["filename"], "sample.wav")
+                    self.assertAlmostEqual(up_meta["duration_sec"], 1.0, places=1)
+
+                bad_req = urllib.request.Request(
+                    f"{base}/api/jobs",
+                    data=json.dumps({"template_id": "auto", "ratio": "9:16"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(bad_req)
+                self.assertEqual(ctx.exception.code, 400)
+                ctx.exception.close()
+
+                sample_asset = projects_dir / "demo" / "out" / "clip.bin"
+                sample_asset.parent.mkdir(parents=True)
+                sample_asset.write_bytes(b"0123456789abcdef")
+                range_req = urllib.request.Request(f"{base}/projects/demo/out/clip.bin", headers={"Range": "bytes=2-5"})
+                with urllib.request.urlopen(range_req) as r:
+                    self.assertEqual(r.status, 206)
+                    self.assertEqual(r.read(), b"2345")
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+    def test_animal_template_rig_and_low_sfx_bgm_mix(self) -> None:
+        cat = history_db.load_catalog()
+        self.assertIn("animal-story", cat["templates"])
+        self.assertEqual(cat["templates"]["animal-story"]["character_look"], "fox")
+
+        # Animal look rigs render cleanly on Canvas2D without errors
+        rig_url = (ENGINE_CORE / "rig2d.js").resolve().as_uri()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import {{ CHARACTER_LOOKS, drawCharacter, ACTED_POSES }} from '{rig_url}';
+        assert.equal(CHARACTER_LOOKS.fox.ears, 'fox');
+        assert.equal(CHARACTER_LOOKS.tabby.ears, 'cat');
+        const noop = () => {{}};
+        const ctx = new Proxy({{}}, {{ get: (_, p) => p === 'fillStyle' || p === 'strokeStyle' || p === 'lineWidth' || p === 'globalAlpha' || p === 'lineCap' || p === 'lineJoin' ? '' : noop }});
+        drawCharacter(ctx, {{ ...ACTED_POSES.idle_engaged, x: 400, y: 800, tSec: 1.2 }}, CHARACTER_LOOKS.fox);
+        drawCharacter(ctx, {{ ...ACTED_POSES.curious_lean, x: 400, y: 800, tSec: 1.2 }}, CHARACTER_LOOKS.tabby);
+        console.log('ANIMAL_RIG_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("ANIMAL_RIG_OK", res.stdout)
+
+        # Animal SFX kinds & leading-silence transient trimmer
+        for kind in ["chirp", "meow", "bark", "rustle", "footstep"]:
+            sig = sfx_studio.synth_sfx(kind, seed=7)
+            self.assertGreater(len(sig), 500)
+            self.assertTrue(np.all(np.isfinite(sig)))
+
+        sr = sfx_studio.SR
+        padded = np.zeros(int(1.2 * sr), dtype=np.float32)
+        padded[int(0.65 * sr) : int(0.85 * sr)] = 0.8
+        trimmed = sfx_studio.extract_clean_transient(padded, sr, max_dur_sec=0.30)
+        self.assertLess(len(trimmed), int(0.35 * sr))
+        self.assertGreater(float(np.max(np.abs(trimmed[: int(0.10 * sr)]))), 0.3)
+
+        # Full mix honors low SFX & even lower continuous BGM across entire video
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "animal_mix"
+            (proj / "out").mkdir(parents=True)
+            t = np.arange(sr * 3, dtype=np.float32) / sr
+            voice = (0.30 * np.sin(2 * np.pi * 180 * t)).astype(np.float32)
+            sfx_studio.write_wav_mono(proj / "voice.wav", voice, sr)
+            (proj / "words.json").write_text(json.dumps([
+                {"word": "Hello", "start": 0.2, "end": 0.6, "beat_id": "B1"},
+            ]), encoding="utf-8")
+            (proj / "timeline.json").write_text(json.dumps({
+                "slug": "animal_mix",
+                "duration_sec": 3.0,
+                "sfx_events": [
+                    {"time": 0.9, "kind": "chirp", "gain": 0.45},
+                    {"time": 1.8, "kind": "rustle", "gain": 0.45},
+                ],
+            }), encoding="utf-8")
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "sfx_studio.py"), str(proj), "--no-yt", "--cache-dir", str(tmp / "cache")],
+                check=True,
+            )
+            report = json.loads((proj / "out" / "sfx_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["bgm_source"], "dsp-fallback")
+            self.assertLess(report["bgm_level"], report["sfx_level"])
+            self.assertTrue((proj / "master_audio.wav").is_file())
+            sfx_stem, _ = sfx_studio.read_wav_mono(proj / "out" / "sfx_stem.wav")
+            voice_rms = float(np.sqrt(np.mean(voice ** 2)))
+            sfx_rms = float(np.sqrt(np.mean(sfx_stem ** 2)))
+            self.assertGreater(voice_rms, sfx_rms)
 
 
 if __name__ == "__main__":
