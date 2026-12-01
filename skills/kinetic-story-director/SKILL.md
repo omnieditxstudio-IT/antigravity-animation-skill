@@ -35,7 +35,7 @@ When invoked with a topic, script, or voiceover file:
    ```bash
    python "<SKILL_DIR>/scripts/history_db.py" analyze
    ```
-   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 6 built-in templates (`character-story`, `stick-figure-acting`, `animal-story`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
+   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 7 built-in templates (`character-story`, `stick-figure-acting`, `animal-story`, `what-if-scenario`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
 3. **Preserve Supplied Voiceover:** If a user-supplied `.mp3`/`.wav` voiceover exists in the project folder, align it with `--input-audio "<file>"` rather than regenerating narration.
 
 ### 1. Scaffold Project
@@ -52,11 +52,11 @@ Write `beats.json` using curiosity-loop pacing and **dynamic multi-style switchi
 - **Comprehension first:** Every beat declares `comprehension_goal`, `visual_metaphor`, `shot_size`, `camera`, `transition`, and `sub_events` (visual state changes at least every `<= 2.2s`).
 - Share the script & beat plan with the user before spending ElevenLabs credits if they are in the loop.
 
-### 3. ElevenLabs Voice + Exact Word Sync
+### 3. Voiceover Synthesis & Exact Word Sync
 ```bash
 python "<SKILL_DIR>/scripts/voice_sync.py" "<project_dir>"
 ```
-Requires `ELEVENLABS_API_KEY` (env or `.env`). Outputs `voice.wav` (dead air trimmed cleanly) and exact `words.json`. For offline/credit-free prototype testing, pass `--fallback-tts`.
+Supports `ELEVENLABS_API_KEY` (default, `--tts-provider elevenlabs`), `GEMINI_API_KEY` (`--tts-provider aistudio`), or Web Studio Settings (`~/.kinetic-studio/settings.json`). Outputs `voice.wav` (dead air trimmed cleanly) and exact `words.json`. For offline/credit-free prototype testing, pass `--fallback-tts`.
 
 ### 4. Timeline Lock, Novelty & Anti-Robotic Audit Gate
 ```bash

@@ -19,7 +19,7 @@ from typing import Any, Iterator
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = SKILL_ROOT / "templates" / "catalog.json"
 
-ALL_WORLDS = ["studio-clean", "outdoor-city", "dusk-room"]
+ALL_WORLDS = ["studio-clean", "outdoor-city", "dusk-room", "storybook-twilight"]
 ALL_SHOT_SIZES = ["medium", "macro_insert", "close_up", "wide"]
 ALL_TRANSITIONS = ["paper_tear", "shutter_split", "zoom_through", "whip_pan", "iris_wipe", "flash_cut"]
 MOTIF_STOPWORDS = {
@@ -96,7 +96,7 @@ def _infer_polarity(data: dict[str, Any], stage_worlds: list[str]) -> str:
     pal_id = str(data.get("palette_id") or "").lower()
     if "daylight" in pal_id or any(w in ("studio-clean", "outdoor-city") for w in stage_worlds):
         return "light"
-    if "dusk-room" in stage_worlds or "midnight" in pal_id or "obsidian" in pal_id:
+    if "dusk-room" in stage_worlds or "storybook-twilight" in stage_worlds or "midnight" in pal_id or "obsidian" in pal_id or "cinema" in pal_id:
         return "dark"
     bg_dark = str((data.get("palette") or {}).get("bgDark", "")).lower()
     return "dark" if bg_dark.startswith("#0") or bg_dark.startswith("#1") else "light"

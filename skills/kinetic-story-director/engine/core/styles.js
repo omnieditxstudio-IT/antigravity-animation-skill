@@ -285,6 +285,97 @@ export function drawOutdoorStage(ctx, w, h, tSec, opts = {}) {
   return { horizonY };
 }
 
+/** Atmospheric twilight/golden-hour storybook stage for full narrative visualization. */
+export function drawStorybookStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    skyTop = '#23141c',
+    skyMid = '#4c2334',
+    skyBot = '#e06d53',
+    hillBack = '#341c28',
+    hillFront = '#24141d',
+    groundColor = '#190e15',
+    accent = '#eab308',
+    horizonY = h * 0.68,
+    chapterTag = '',
+  } = opts;
+
+  ctx.save();
+  const sg = ctx.createLinearGradient(0, 0, 0, horizonY);
+  sg.addColorStop(0, skyTop);
+  sg.addColorStop(0.58, skyMid);
+  sg.addColorStop(1, skyBot);
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, 0, w, horizonY);
+
+  // Subtle twinkling storybook stars in upper dusk sky
+  for (let i = 0; i < 18; i++) {
+    const sx = ((i * 197 + 43) % 100) * 0.01 * w;
+    const sy = ((i * 131 + 19) % 44) * 0.01 * horizonY;
+    const alpha = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(tSec * 2.1 + i * 1.4));
+    ctx.fillStyle = `rgba(254, 243, 199, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, (i % 3 === 0 ? 2.4 : 1.5), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Warm lantern moon / horizon sun orb
+  const orbX = w * 0.74;
+  const orbY = horizonY * 0.36;
+  const halo = ctx.createRadialGradient(orbX, orbY, 12, orbX, orbY, 180);
+  halo.addColorStop(0, colorWithAlpha(accent, 0.42));
+  halo.addColorStop(1, colorWithAlpha(accent, 0));
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, w, horizonY);
+
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Layered silhouette ridges for storybook depth
+  ctx.fillStyle = hillBack;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(w * 0.22, horizonY - 120, w * 0.52, horizonY - 40);
+  ctx.quadraticCurveTo(w * 0.80, horizonY - 95, w, horizonY - 25);
+  ctx.lineTo(w, horizonY + 30);
+  ctx.lineTo(0, horizonY + 30);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = hillFront;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY - 18);
+  ctx.quadraticCurveTo(w * 0.38, horizonY + 18, w, horizonY - 45);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ground deck + soft lantern rim along stage floor
+  ctx.fillStyle = groundColor;
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+  const pathGlow = ctx.createLinearGradient(0, horizonY, 0, horizonY + 46);
+  pathGlow.addColorStop(0, colorWithAlpha(accent, 0.16));
+  pathGlow.addColorStop(1, colorWithAlpha(accent, 0));
+  ctx.fillStyle = pathGlow;
+  ctx.fillRect(0, horizonY, w, 46);
+
+  if (chapterTag) {
+    ctx.font = '700 20px Georgia, serif';
+    ctx.fillStyle = 'rgba(252, 245, 232, 0.72)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(chapterTag.toUpperCase(), 38, 34);
+  }
+
+  ctx.restore();
+  return {
+    horizonY,
+    lanternLight: { x: orbX, y: orbY, r: Math.max(w, h) * 0.55, color: accent },
+  };
+}
+
 /** Draw grounded desk/table with real legs and floor shadow. */
 export function drawDeskProp(ctx, x, y, w, h, floorY, opts = {}) {
   const { top = '#4b3b34', leg = '#2c2320', rim = '#ffd6a5' } = opts;
@@ -468,6 +559,113 @@ export function drawAnimatedSplineChart(ctx, x, y, w, h, values, progress, opts 
       ctx.fillText(label, badgeX + badgeW * 0.5, tip.y - 35);
     }
   }
+  ctx.restore();
+}
+
+/** Animated split-reality Reality vs What-If stage backdrop with moving divider & labels. */
+export function drawSplitRealityStage(ctx, w, h, tSec, progress = 1, opts = {}) {
+  const {
+    leftBg = '#0f172a',
+    rightBg = '#1f0b18',
+    leftAccent = '#06b6d4',
+    rightAccent = '#f43f5e',
+    leftLabel = 'REALITY',
+    rightLabel = 'WHAT IF',
+    vertical = w > h,
+  } = opts;
+  const p = EASING.entranceSharp(clamp(progress, 0, 1));
+  ctx.save();
+
+  ctx.fillStyle = leftBg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle moving dot/grid lines on baseline side
+  const spacing = 56;
+  const shift = (tSec * 16) % spacing;
+  ctx.strokeStyle = colorWithAlpha(leftAccent, 0.10);
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += spacing) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = -spacing; y < h + spacing; y += spacing) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + shift);
+    ctx.lineTo(w, y + shift);
+    ctx.stroke();
+  }
+
+  // Alternate What-If half sweeps in from edge to center
+  const splitFrac = lerp(1.0, 0.5, p);
+  ctx.save();
+  ctx.beginPath();
+  if (vertical) {
+    const sx = w * splitFrac;
+    ctx.rect(sx, 0, w - sx, h);
+  } else {
+    const sy = h * splitFrac;
+    ctx.rect(0, sy, w, h - sy);
+  }
+  ctx.clip();
+  ctx.fillStyle = rightBg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Diagonal warning stripes on What-If side
+  ctx.strokeStyle = colorWithAlpha(rightAccent, 0.11);
+  ctx.lineWidth = 2;
+  const stripeOffset = (tSec * 28) % 64;
+  for (let d = -h; d < w + h; d += 64) {
+    ctx.beginPath();
+    ctx.moveTo(d + stripeOffset, 0);
+    ctx.lineTo(d + stripeOffset - h * 0.45, h);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Glowing divider line + center VS badge
+  ctx.strokeStyle = rightAccent;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  if (vertical) {
+    const sx = w * splitFrac;
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, h);
+  } else {
+    const sy = h * splitFrac;
+    ctx.moveTo(0, sy);
+    ctx.lineTo(w, sy);
+  }
+  ctx.stroke();
+
+  // Corner pill labels
+  const drawTag = (label, tx, ty, accent) => {
+    ctx.save();
+    ctx.font = '800 22px Inter, system-ui, sans-serif';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = colorWithAlpha(accent, 0.18);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(tx - tw * 0.5 - 16, ty - 18, tw + 32, 36, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, tx, ty);
+    ctx.restore();
+  };
+
+  if (vertical) {
+    drawTag(leftLabel, w * 0.25, 76, leftAccent);
+    drawTag(rightLabel, lerp(w * 1.15, w * 0.75, p), 76, rightAccent);
+  } else {
+    drawTag(leftLabel, w * 0.5, 96, leftAccent);
+    drawTag(rightLabel, w * 0.5, lerp(h * 1.05, h * 0.5 + 48, p), rightAccent);
+  }
+
   ctx.restore();
 }
 

@@ -18,9 +18,15 @@
           <h1 class="wordmark">Kinetic Story <em>Studio</em></h1>
           <p class="history-note" id="historyNote">Checking visual plan history…</p>
         </div>
-        <div class="segmented ratio-seg" role="group" aria-label="Aspect Ratio">
-          <button type="button" class="seg-btn active" data-ratio="9:16">9:16 Vertical</button>
-          <button type="button" class="seg-btn" data-ratio="16:9">16:9 Widescreen</button>
+        <div class="head-controls">
+          <button type="button" class="btn-secondary settings-btn" id="openSettingsBtn" title="Configure ElevenLabs & Google AI Studio API keys">
+            <span class="key-dot" id="apiKeyDot"></span>
+            API Settings
+          </button>
+          <div class="segmented ratio-seg" role="group" aria-label="Aspect Ratio">
+            <button type="button" class="seg-btn active" data-ratio="9:16">9:16 Vertical</button>
+            <button type="button" class="seg-btn" data-ratio="16:9">16:9 Widescreen</button>
+          </div>
         </div>
       </header>
 
@@ -38,25 +44,60 @@
           <p class="field-caption" id="templateDesc"></p>
         </div>
 
-        <!-- VOICEOVER FILE -->
+        <!-- VOICEOVER MODE & SOURCE (FILE vs SCRIPT API) -->
         <div class="field-group">
           <div class="label-row">
-            <label for="voiceInput">Voiceover audio <span class="req">*</span></label>
-            <span class="field-meta" id="voiceMeta">MP3, WAV, M4A, OGG</span>
+            <label>Voiceover <span class="req">*</span></label>
+            <div class="segmented compact-seg" id="voiceModeSeg" role="group" aria-label="Voiceover Mode">
+              <button type="button" class="seg-btn active" data-voice-mode="file">Attach File</button>
+              <button type="button" class="seg-btn" data-voice-mode="script">From Script</button>
+            </div>
           </div>
-          <label class="dropzone" id="dropzone" for="voiceInput">
-            <input type="file" id="voiceInput" accept=".mp3,.wav,.m4a,.ogg,.aac,.flac,audio/*" hidden />
-            <div class="drop-empty" id="dropEmpty">
-              <strong>Drop voiceover file</strong> or click to browse
+
+          <!-- MODE 1: ATTACH FILE -->
+          <div id="voiceFilePane">
+            <div class="sub-meta-row">
+              <span class="field-meta" id="voiceMeta">MP3, WAV, M4A, OGG</span>
             </div>
-            <div class="drop-filled" id="dropFilled" hidden>
-              <div class="audio-head">
-                <span class="audio-file" id="audioFilename">voice.wav</span>
-                <button type="button" class="link-btn" id="removeAudioBtn">Replace file</button>
+            <label class="dropzone" id="dropzone" for="voiceInput">
+              <input type="file" id="voiceInput" accept=".mp3,.wav,.m4a,.ogg,.aac,.flac,audio/*" hidden />
+              <div class="drop-empty" id="dropEmpty">
+                <strong>Drop voiceover file</strong> or click to browse
               </div>
-              <audio id="audioPreview" controls preload="metadata"></audio>
+              <div class="drop-filled" id="dropFilled" hidden>
+                <div class="audio-head">
+                  <span class="audio-file" id="audioFilename">voice.wav</span>
+                  <button type="button" class="link-btn" id="removeAudioBtn">Replace file</button>
+                </div>
+                <audio id="audioPreview" controls preload="metadata"></audio>
+              </div>
+            </label>
+          </div>
+
+          <!-- MODE 2: SCRIPT TTS GENERATOR (ELEVENLABS / GOOGLE AI STUDIO) -->
+          <div id="voiceScriptPane" class="tts-card" hidden>
+            <div class="tts-top-row">
+              <div class="segmented compact-seg" id="ttsProviderSeg" role="group" aria-label="Voiceover Generator">
+                <button type="button" class="seg-btn active" data-provider="elevenlabs">ElevenLabs</button>
+                <button type="button" class="seg-btn" data-provider="aistudio">Google AI Studio</button>
+              </div>
+              <div class="tts-voice-wrap">
+                <select id="ttsVoiceSelect" aria-label="Voiceover voice"></select>
+                <button type="button" class="btn-secondary icon-btn" id="refreshVoicesBtn" title="Refresh voices from ElevenLabs">↻</button>
+              </div>
             </div>
-          </label>
+            <div class="tts-action-row">
+              <span class="tts-status" id="ttsKeyStatus">Checking API configuration…</span>
+              <button type="button" class="btn-secondary dir-btn" id="generateTtsBtn">Generate Voiceover</button>
+            </div>
+            <div class="tts-preview-wrap" id="ttsPreviewWrap" hidden>
+              <div class="audio-head">
+                <span class="audio-file" id="ttsAudioName">Generated take</span>
+                <span class="field-meta" id="ttsAudioMeta">0.0s</span>
+              </div>
+              <audio id="ttsAudioPreview" controls preload="metadata"></audio>
+            </div>
+          </div>
         </div>
 
         <!-- OUTPUT NAME & FORMAT -->
@@ -96,7 +137,7 @@
             <label for="scriptInput">Narration script <span class="req">*</span></label>
             <span class="field-meta" id="scriptMeta">0 words · ~0s spoken</span>
           </div>
-          <textarea id="scriptInput" class="text-input" rows="4" placeholder="Paste the full spoken script here. Word timings will sync automatically to your attached audio…"></textarea>
+          <textarea id="scriptInput" class="text-input" rows="4" placeholder="Paste the full spoken script here (or plan one in Studio Chat on the right)…"></textarea>
         </div>
 
         <!-- AGENT GUIDANCE -->
@@ -134,47 +175,180 @@
       </footer>
     </section>
 
-    <!-- RIGHT: QUIET DARKROOM MONITOR & LIVE TERMINAL -->
-    <aside class="console-pane" aria-label="Terminal and Video Output">
+    <!-- RIGHT: STUDIO CHAT + QUIET DARKROOM MONITOR & LIVE TERMINAL -->
+    <aside class="console-pane" aria-label="Studio Chat and Terminal">
       <div class="progress-rail"><div class="progress-fill" id="progressFill"></div></div>
 
       <div class="console-head">
-        <div>
+        <div class="console-head-left">
           <div class="console-status" id="jobHeadline">Idle</div>
-          <div class="console-phase" id="phaseText">Waiting for production brief</div>
+          <div class="console-phase" id="phaseText">Plan in Studio Chat or start production</div>
         </div>
-        <div class="clock-pair">
-          <span>Elapsed <strong id="clockElapsed">00:00</strong></span>
-          <span>Est. left <strong id="clockRemaining">--:--</strong></span>
+
+        <div class="console-head-right">
+          <div class="segmented dark-seg" id="rightTabSeg" role="group" aria-label="Workspace View">
+            <button type="button" class="seg-btn active" data-pane="chat">Studio Chat</button>
+            <button type="button" class="seg-btn" data-pane="terminal">
+              <span class="live-dot" id="liveDot" hidden></span>
+              Live Terminal
+            </button>
+          </div>
+          <div class="clock-pair">
+            <span>Elapsed <strong id="clockElapsed">00:00</strong></span>
+            <span>Est. left <strong id="clockRemaining">--:--</strong></span>
+          </div>
         </div>
       </div>
 
-      <div class="terminal-wrap">
-        <div class="terminal-tools">
-          <span class="terminal-label">Live Terminal Output</span>
-          <div class="terminal-actions">
-            <label class="auto-scroll"><input type="checkbox" id="autoScrollChk" checked /> Auto-scroll</label>
-            <button type="button" class="text-btn" id="copyLogBtn">Copy</button>
-            <button type="button" class="text-btn" id="clearLogBtn">Clear</button>
+      <!-- TAB 1: STUDIO CHAT & DIRECT VOICEOVER GENERATOR -->
+      <div class="chat-panel" id="chatPane">
+        <div class="chat-toolbar">
+          <div class="chat-backend" id="chatBackendLabel">Chat: Checking AI Studio…</div>
+          <div class="chat-toolbar-right">
+            <span class="chat-tts-label">Voice Gen:</span>
+            <div class="segmented dark-seg compact" id="chatTtsSeg" role="group" aria-label="Chat Voiceover Generator">
+              <button type="button" class="seg-btn active" data-provider="elevenlabs">ElevenLabs</button>
+              <button type="button" class="seg-btn" data-provider="aistudio">AI Studio</button>
+            </div>
+            <button type="button" class="text-btn" id="clearChatBtn">Clear</button>
           </div>
         </div>
-        <div class="terminal-log" id="terminalLog" role="log" aria-live="polite">
-          <div class="log-line info"><span class="log-ts">00:00</span> Ready. Complete the brief on the left and press Start Production.</div>
+
+        <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
+
+        <div class="chat-composer">
+          <textarea id="chatInput" class="chat-textarea" rows="2" placeholder="Plan a script, rewrite a hook, or ask for visual guidance…"></textarea>
+          <div class="chat-composer-foot">
+            <span class="chat-hint">Enter to send · Shift+Enter for newline</span>
+            <div class="chat-btn-row">
+              <button type="button" class="btn-dark-secondary" id="chatGenVoiceBtn" title="Generate voiceover directly from the current narration script">Gen Voiceover</button>
+              <button type="button" class="btn-primary btn-compact" id="chatSendBtn">Send</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="deliverables" id="outputPanel" hidden>
-        <div class="deliv-head">
-          <span id="videoNameLabel">Output Deliverables</span>
-          <div class="deliv-links">
-            <span class="deliv-score" id="noveltyBadge"></span>
-            <a id="downloadLink" class="text-btn" download hidden>Download MP4</a>
+      <!-- TAB 2: LIVE TERMINAL & DELIVERABLES -->
+      <div class="terminal-panel" id="terminalPane" hidden>
+        <div class="terminal-wrap">
+          <div class="terminal-tools">
+            <span class="terminal-label">Live Terminal Output</span>
+            <div class="terminal-actions">
+              <label class="auto-scroll"><input type="checkbox" id="autoScrollChk" checked /> Auto-scroll</label>
+              <button type="button" class="text-btn" id="copyLogBtn">Copy</button>
+              <button type="button" class="text-btn" id="clearLogBtn">Clear</button>
+            </div>
+          </div>
+          <div class="terminal-log" id="terminalLog" role="log" aria-live="polite">
+            <div class="log-line info"><span class="log-ts">00:00</span> Ready. Complete the brief on the left and press Start Production.</div>
           </div>
         </div>
-        <video id="finalVideo" controls playsinline hidden></video>
-        <div class="qa-row" id="qaThumbs"></div>
+
+        <div class="deliverables" id="outputPanel" hidden>
+          <div class="deliv-head">
+            <span id="videoNameLabel">Output Deliverables</span>
+            <div class="deliv-links">
+              <span class="deliv-score" id="noveltyBadge"></span>
+              <a id="downloadLink" class="text-btn" download hidden>Download MP4</a>
+            </div>
+          </div>
+          <video id="finalVideo" controls playsinline hidden></video>
+          <div class="qa-row" id="qaThumbs"></div>
+        </div>
       </div>
     </aside>
+  </div>
+
+  <!-- API SETTINGS MODAL -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="settingsModalTitle" class="modal-title">API Settings</h2>
+          <p class="modal-sub">Configure ElevenLabs and Google AI Studio keys for direct script planning &amp; voiceover generation.</p>
+        </div>
+        <button type="button" class="modal-close" id="closeSettingsBtn" aria-label="Close settings">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-section">
+          <div class="label-row">
+            <label for="setElevenKey">ElevenLabs API Key</label>
+            <span class="status-pill" id="elevenStatusPill">Not set</span>
+          </div>
+          <div class="key-input-row">
+            <input type="password" id="setElevenKey" class="text-input" placeholder="xi-api-key (leave blank to keep saved key)" autocomplete="off" />
+            <button type="button" class="btn-secondary dir-btn toggle-vis-btn" data-target="setElevenKey">Show</button>
+            <button type="button" class="btn-secondary dir-btn" id="clearElevenBtn">Clear</button>
+          </div>
+          <div class="settings-grid-2">
+            <div class="field-group">
+              <label for="setElevenVoice" class="sub-label">Default Voice ID</label>
+              <input type="text" id="setElevenVoice" class="text-input" placeholder="JBFqnCBsd6RMkjVDRZzb" />
+            </div>
+            <div class="field-group">
+              <label for="setElevenModel" class="sub-label">TTS Model</label>
+              <select id="setElevenModel">
+                <option value="eleven_multilingual_v2">eleven_multilingual_v2</option>
+                <option value="eleven_flash_v2_5">eleven_flash_v2_5</option>
+                <option value="eleven_turbo_v2_5">eleven_turbo_v2_5</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="label-row">
+            <label for="setGeminiKey">Google AI Studio API Key (Gemini)</label>
+            <span class="status-pill" id="geminiStatusPill">Not set</span>
+          </div>
+          <div class="key-input-row">
+            <input type="password" id="setGeminiKey" class="text-input" placeholder="AIza… (leave blank to keep saved key)" autocomplete="off" />
+            <button type="button" class="btn-secondary dir-btn toggle-vis-btn" data-target="setGeminiKey">Show</button>
+            <button type="button" class="btn-secondary dir-btn" id="clearGeminiBtn">Clear</button>
+          </div>
+          <div class="settings-grid-3">
+            <div class="field-group">
+              <label for="setGeminiVoice" class="sub-label">Default TTS Voice</label>
+              <select id="setGeminiVoice"></select>
+            </div>
+            <div class="field-group">
+              <label for="setGeminiTtsModel" class="sub-label">TTS Model</label>
+              <select id="setGeminiTtsModel">
+                <option value="gemini-2.5-flash-preview-tts">gemini-2.5-flash-preview-tts</option>
+                <option value="gemini-2.5-pro-preview-tts">gemini-2.5-pro-preview-tts</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="setGeminiChatModel" class="sub-label">Chat Model</label>
+              <select id="setGeminiChatModel">
+                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="label-row">
+            <label>Default Script Voiceover Generator</label>
+            <span class="field-meta">You can also switch anytime in Voiceover or Studio Chat</span>
+          </div>
+          <div class="segmented" id="setDefaultProviderSeg" role="group" aria-label="Default TTS Generator">
+            <button type="button" class="seg-btn active" data-provider="elevenlabs">ElevenLabs</button>
+            <button type="button" class="seg-btn" data-provider="aistudio">Google AI Studio</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <span class="field-caption" id="settingsFeedback">Stored locally in ~/.kinetic-studio/settings.json</span>
+        <div class="cta-row">
+          <button type="button" class="btn-secondary" id="cancelSettingsBtn">Cancel</button>
+          <button type="button" class="btn-primary" id="saveSettingsBtn">Save Settings</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="lightbox" id="lightbox" hidden>

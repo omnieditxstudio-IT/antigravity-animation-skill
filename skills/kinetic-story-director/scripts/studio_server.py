@@ -37,9 +37,14 @@ DEFAULT_PROJECTS_DIR = REPO_ROOT / "Projects"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 import history_db  # noqa: E402
+import voice_sync  # noqa: E402
+
+import requests  # noqa: E402
 
 ALLOWED_AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}
 ALLOWED_VIDEO_FORMATS = ["mp4", "mov", "webm", "mkv", "gif"]
+ALLOWED_VOICE_MODES = {"file", "script"}
+ALLOWED_TTS_PROVIDERS = {"elevenlabs", "aistudio"}
 MAX_UPLOAD_BYTES = 120 * 1024 * 1024  # 120 MB
 SAFE_RATIOS = {"9:16", "16:9"}
 
@@ -219,6 +224,8 @@ def validate_job_payload(payload: dict[str, Any], staged_audio: Path | None) -> 
     video_name = _safe_video_name(str(payload.get("video_name") or ""))
     video_format = str(payload.get("video_format") or "").strip().lower().lstrip(".")
     output_dir = str(payload.get("output_dir") or "").strip()
+    voice_mode = str(payload.get("voice_mode") or "file").strip().lower()
+    tts_provider = str(payload.get("tts_provider") or "elevenlabs").strip().lower()
 
     if template_id not in valid_templates:
         errors.append("Select a visual template (or Auto-Rotate).")
@@ -236,8 +243,19 @@ def validate_job_payload(payload: dict[str, Any], staged_audio: Path | None) -> 
         errors.append("Enter creative guidance so the agent can plan scene direction.")
     if len(script.split()) < 3:
         errors.append("Paste the narration script (at least 3 words).")
-    if not staged_audio or not staged_audio.is_file():
-        errors.append("Attach a voiceover audio file (.mp3, .wav, .m4a, .ogg, .aac, .flac).")
+
+    has_audio = bool(staged_audio and staged_audio.is_file())
+    if voice_mode not in ALLOWED_VOICE_MODES:
+        errors.append("Select a voiceover mode (file or script).")
+    elif voice_mode == "file":
+        if not has_audio:
+            errors.append("Attach a voiceover audio file (.mp3, .wav, .m4a, .ogg, .aac, .flac).")
+    else:
+        if tts_provider not in ALLOWED_TTS_PROVIDERS:
+            errors.append("Select a voiceover generator (elevenlabs or aistudio).")
+        elif not has_audio and not voice_sync.resolve_provider_api_key(tts_provider, prefer_settings=True):
+            label = "ElevenLabs" if tts_provider == "elevenlabs" else "Google AI Studio"
+            errors.append(f"Configure your {label} API key in Settings (or generate voiceover first).")
 
     return errors
 
@@ -247,9 +265,14 @@ def _slugify(text: str) -> str:
     return (clean[:36] or "explainer").strip("-")
 
 
-def build_agent_command(agent_id: str, brief_path: Path, repo_root: Path) -> list[str]:
+def build_agent_command(
+    agent_id: str,
+    brief_path: Path | None,
+    repo_root: Path,
+    custom_prompt: str | None = None,
+) -> list[str]:
     """Build headless autonomous CLI invocation for the selected agent."""
-    prompt = (
+    prompt = custom_prompt or (
         f"Execute the autonomous video production brief at '{brief_path}'. "
         "All inputs (aspect ratio, template, uploaded voiceover path, narration script, creative guidance, "
         "output name/format, and recent visual-plan avoidance rules) are already locked inside that file—do NOT ask interactive questions. "
@@ -258,15 +281,160 @@ def build_agent_command(agent_id: str, brief_path: Path, repo_root: Path) -> lis
         "and finish with render_video.py --mode render so render_qa.json passes cleanly."
     )
     exe = resolve_agent_exe(AGENT_SPECS[agent_id]["bin"]) or AGENT_SPECS[agent_id]["bin"]
-    if agent_id == "agy":
-        return [exe, "-p", prompt, "--dangerously-skip-permissions"]
-    if agent_id == "claude":
+    if agent_id in ("agy", "claude"):
         return [exe, "-p", prompt, "--dangerously-skip-permissions"]
     if agent_id == "codex":
         return [exe, "exec", "--dangerously-bypass-approvals-and-sandbox", "-C", str(repo_root), prompt]
     if agent_id == "opencode":
         return [exe, "run", "--dir", str(repo_root), "--auto", prompt]
     raise ValueError(f"Unsupported agent: {agent_id}")
+
+
+def extract_chat_blocks(reply_text: str) -> tuple[str | None, str | None]:
+    """Extract fenced ```script``` and ```guidance``` blocks from assistant chat replies."""
+    script_m = re.search(r"```script\s*\r?\n(.*?)```", reply_text, re.DOTALL | re.IGNORECASE)
+    guidance_m = re.search(r"```guidance\s*\r?\n(.*?)```", reply_text, re.DOTALL | re.IGNORECASE)
+    extracted_script = script_m.group(1).strip() if script_m else None
+    extracted_guidance = guidance_m.group(1).strip() if guidance_m else None
+    return (extracted_script or None), (extracted_guidance or None)
+
+
+def list_voices_for_provider(provider: str) -> dict[str, Any]:
+    """Return available voices for ElevenLabs (live API with built-in fallback) or Google AI Studio."""
+    prov = (provider or "elevenlabs").strip().lower()
+    if prov == "aistudio":
+        return {"provider": "aistudio", "voices": voice_sync.AISTUDIO_VOICES, "source": "builtin"}
+    if prov != "elevenlabs":
+        raise ValueError(f"Unsupported TTS provider: {provider}")
+
+    api_key = voice_sync.resolve_provider_api_key("elevenlabs", prefer_settings=True)
+    if not api_key:
+        return {"provider": "elevenlabs", "voices": voice_sync.ELEVENLABS_DEFAULT_VOICES, "source": "builtin"}
+    try:
+        voices = voice_sync.list_elevenlabs_voices(api_key)
+        return {"provider": "elevenlabs", "voices": voices or voice_sync.ELEVENLABS_DEFAULT_VOICES, "source": "api"}
+    except Exception as exc:
+        return {
+            "provider": "elevenlabs",
+            "voices": voice_sync.ELEVENLABS_DEFAULT_VOICES,
+            "source": "builtin",
+            "warning": str(exc),
+        }
+
+
+def run_studio_chat(
+    messages: list[dict[str, Any]],
+    context: dict[str, Any] | None = None,
+    backend: str = "auto",
+    agent_id: str | None = None,
+) -> dict[str, Any]:
+    """Plan scripts and creative visual guidance via Google AI Studio (primary) or local CLI fallback."""
+    cleaned_msgs: list[dict[str, str]] = []
+    for m in messages or []:
+        role = str(m.get("role") or "user").strip().lower()
+        text = str(m.get("content") or "").strip()
+        if text:
+            cleaned_msgs.append({"role": "assistant" if role in ("assistant", "model") else "user", "content": text})
+    if not cleaned_msgs:
+        raise ValueError("Enter a message to start planning.")
+
+    ctx = context or {}
+    tpl = str(ctx.get("template_id") or "auto")
+    ratio = str(ctx.get("ratio") or "9:16")
+    cur_script = str(ctx.get("script") or "").strip()
+    cur_guidance = str(ctx.get("guidance") or "").strip()
+    tpl_cfg = history_db.load_catalog().get("templates", {}).get(tpl, {})
+    tpl_hint = f" ({tpl_cfg['name']} — {tpl_cfg['best_for']})" if tpl_cfg else ""
+    arc_hint = ("\nRecommended template arc:\n" + "\n".join(tpl_cfg["story_beats"])) if tpl_cfg.get("story_beats") else ""
+
+    system_prompt = (
+        "You are Kinetic Story Studio's Script & Creative Director assistant. "
+        "Help the user plan crisp, human-sounding explainer/short-form scripts and visual direction. "
+        f"Current project settings: aspect_ratio={ratio}, template={tpl}{tpl_hint}."
+        + arc_hint
+        + (f"\nCurrent script draft:\n{cur_script}\n" if cur_script else "")
+        + (f"Current visual guidance:\n{cur_guidance}\n" if cur_guidance else "")
+        + "\nRules:\n"
+        "- Whenever you write or revise a narration script, put ONLY the exact spoken words "
+        "(no stage brackets like [cut] and no speaker labels) inside a fenced ```script block.\n"
+        "- Whenever you suggest visual style, camera pacing, or metaphor notes, put them in a fenced ```guidance block.\n"
+        "- Keep explanations concise so the user can immediately apply the script and generate voiceover."
+    )
+
+    settings = voice_sync.load_studio_settings()
+    gemini_key = voice_sync.resolve_provider_api_key("aistudio", prefer_settings=True)
+    use_gemini = bool(gemini_key) and backend in ("auto", "gemini", "aistudio")
+
+    if use_gemini:
+        # Gemini requires contents to start with a user turn.
+        contents = []
+        for m in cleaned_msgs:
+            role = "model" if m["role"] == "assistant" else "user"
+            if not contents and role == "model":
+                continue
+            contents.append({"role": role, "parts": [{"text": m["content"]}]})
+        if not contents:
+            contents = [{"role": "user", "parts": [{"text": cleaned_msgs[-1]["content"]}]}]
+
+        chat_model = settings["gemini_chat_model"] or voice_sync.DEFAULT_AISTUDIO_CHAT_MODEL
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{chat_model}:generateContent"
+        resp = requests.post(
+            url,
+            headers={"x-goog-api-key": gemini_key, "Content-Type": "application/json"},
+            json={
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": contents,
+                "generationConfig": {"temperature": 0.7},
+            },
+            timeout=60,
+        )
+        if resp.status_code != 200:
+            raise ValueError(f"Google AI Studio chat error {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+        parts: list[str] = []
+        for cand in data.get("candidates", []):
+            for part in (cand.get("content") or {}).get("parts", []):
+                if part.get("text"):
+                    parts.append(part["text"])
+        reply = "\n".join(parts).strip()
+        if not reply:
+            raise ValueError("Google AI Studio returned an empty reply.")
+        ext_script, ext_guidance = extract_chat_blocks(reply)
+        return {
+            "reply": reply,
+            "backend": "aistudio",
+            "model": chat_model,
+            "extracted_script": ext_script,
+            "extracted_guidance": ext_guidance,
+        }
+
+    # Fallback to installed local CLI agent when Gemini API key is not configured.
+    avail = [a["id"] for a in detect_available_agents() if a["available"]]
+    chosen_agent = agent_id if (agent_id in avail) else (avail[0] if avail else None)
+    if not chosen_agent:
+        raise ValueError("Configure your Google AI Studio API key in Settings (or install a local CLI agent) to use Studio Chat.")
+
+    convo = "\n\n".join(f"{m['role'].upper()}: {m['content']}" for m in cleaned_msgs[-8:])
+    cli_prompt = (
+        f"{system_prompt}\n\n"
+        "IMPORTANT: Reply in plain Markdown text ONLY. Do NOT read/edit repository files or run commands.\n\n"
+        f"Conversation:\n{convo}\n\nASSISTANT:"
+    )
+    cmd = build_agent_command(chosen_agent, None, REPO_ROOT, custom_prompt=cli_prompt)
+    res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=90, encoding="utf-8", errors="replace")
+    if res.returncode != 0:
+        raise ValueError(f"CLI chat ({chosen_agent}) failed: {(res.stderr or res.stdout)[:300]}")
+    reply = (res.stdout or "").strip()
+    if not reply:
+        raise ValueError(f"CLI chat ({chosen_agent}) returned an empty response.")
+    ext_script, ext_guidance = extract_chat_blocks(reply)
+    return {
+        "reply": reply,
+        "backend": chosen_agent,
+        "model": AGENT_SPECS[chosen_agent]["name"],
+        "extracted_script": ext_script,
+        "extracted_guidance": ext_guidance,
+    }
 
 
 def build_production_brief(
@@ -289,6 +457,12 @@ def build_production_brief(
     blueprint = analysis.get("replan_blueprint", {})
     dur_str = f"{audio_duration:.2f}s" if audio_duration else "auto-detect via faster-whisper"
     dest_file = (output_dir or (project_dir / "out")) / f"{video_name}.{video_format}"
+    tpl_cfg = history_db.load_catalog().get("templates", {}).get(template_id, {})
+    arc_block = (
+        "\n## Template Narrative Arc\n" + "\n".join(f"- {s}" for s in tpl_cfg["story_beats"]) + "\n"
+        if tpl_cfg.get("story_beats")
+        else ""
+    )
 
     content = f"""# Autonomous Video Production Brief
 
@@ -299,6 +473,7 @@ def build_production_brief(
 - **Aspect Ratio:** `{ratio}` (locked — do not ask user again)
 - **Selected Template:** `{template_id}` (resolved starter applied in `beats.json`)
 - **Attached Voiceover:** `{voice_file}` (`{dur_str}`)
+{arc_block}
 
 ## 1. Visual Plan Diversity & Novelty Constraints (Analyzed from History DB)
 - **Cached Plans Analyzed:** {analysis.get('history_analyzed', 0)}
@@ -426,7 +601,12 @@ class JobManager:
         self.jobs: dict[str, StudioJob] = {}
         self._lock = threading.Lock()
 
-    def save_upload(self, filename: str, raw_bytes: bytes) -> dict[str, Any]:
+    def save_upload(
+        self,
+        filename: str,
+        raw_bytes: bytes,
+        alignment_data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         safe_name = Path(filename or "voiceover.mp3").name
         ext = Path(safe_name).suffix.lower()
         if ext not in ALLOWED_AUDIO_EXTS:
@@ -439,17 +619,89 @@ class JobManager:
         folder.mkdir(parents=True, exist_ok=True)
         dest = folder / safe_name
         dest.write_bytes(raw_bytes)
+        align_path: Path | None = None
+        if alignment_data:
+            align_path = dest.with_suffix(".alignment.json")
+            align_path.write_text(json.dumps(alignment_data), encoding="utf-8")
         dur = probe_audio_duration(dest)
+        audio_url = f"/staging/{upload_id}/{urllib.parse.quote(safe_name)}"
         meta = {
             "upload_id": upload_id,
             "filename": safe_name,
             "size_bytes": len(raw_bytes),
             "duration_sec": dur,
+            "audio_url": audio_url,
             "path": dest,
+            "alignment_path": align_path,
         }
         with self._lock:
             self.uploads[upload_id] = meta
-        return {k: v for k, v in meta.items() if k != "path"}
+        return {k: v for k, v in meta.items() if k not in ("path", "alignment_path")}
+
+    def generate_tts(
+        self,
+        text: str,
+        provider: str = "elevenlabs",
+        voice_id: str = "",
+        model_id: str = "",
+        style_prompt: str = "",
+    ) -> dict[str, Any]:
+        """Generate voiceover directly via ElevenLabs or Google AI Studio and stage it for preview/production."""
+        clean_text = (text or "").strip()
+        if len(clean_text.split()) < 1:
+            raise ValueError("Enter narration script text before generating voiceover.")
+        prov = (provider or "elevenlabs").strip().lower()
+        if prov not in ALLOWED_TTS_PROVIDERS:
+            raise ValueError(f"Unsupported voiceover generator '{provider}'. Choose elevenlabs or aistudio.")
+
+        api_key = voice_sync.resolve_provider_api_key(prov, prefer_settings=True)
+        if not api_key:
+            label = "ElevenLabs" if prov == "elevenlabs" else "Google AI Studio"
+            raise ValueError(f"{label} API key is not configured. Add it in API Settings first.")
+
+        settings = voice_sync.load_studio_settings()
+        cache_dir = self.staging_dir / "_tts_cache"
+        if prov == "elevenlabs":
+            v_id = (voice_id or settings["elevenlabs_voice_id"] or voice_sync.DEFAULT_VOICE_ID).strip()
+            m_id = (model_id or settings["elevenlabs_model_id"] or voice_sync.DEFAULT_MODEL_ID).strip()
+            mp3_path, payload, cached = voice_sync.synthesize_elevenlabs_text(
+                clean_text, api_key, cache_dir, voice_id=v_id, model_id=m_id
+            )
+            alignment = payload.get("normalized_alignment") or payload.get("alignment") or {}
+            meta = self.save_upload(
+                f"elevenlabs_{v_id[:8]}.mp3",
+                mp3_path.read_bytes(),
+                alignment_data={
+                    "provider": "elevenlabs",
+                    "voice_id": v_id,
+                    "model_id": m_id,
+                    "text": clean_text,
+                    "alignment": alignment,
+                },
+            )
+            return {
+                **meta,
+                "provider": "elevenlabs",
+                "voice_id": v_id,
+                "model_id": m_id,
+                "cached": cached,
+                "alignment_available": bool(alignment.get("characters")),
+            }
+
+        v_name = (voice_id or settings["gemini_tts_voice"] or voice_sync.DEFAULT_AISTUDIO_TTS_VOICE).strip()
+        m_id = (model_id or settings["gemini_tts_model"] or voice_sync.DEFAULT_AISTUDIO_TTS_MODEL).strip()
+        wav_path, cached = voice_sync.synthesize_aistudio_text(
+            clean_text, api_key, cache_dir, voice_name=v_name, model_id=m_id, style_prompt=style_prompt
+        )
+        meta = self.save_upload(f"aistudio_{v_name.lower()}.wav", wav_path.read_bytes())
+        return {
+            **meta,
+            "provider": "aistudio",
+            "voice_id": v_name,
+            "model_id": m_id,
+            "cached": cached,
+            "alignment_available": False,
+        }
 
     def default_output_dirs(self) -> list[dict[str, str]]:
         cands = [
@@ -466,6 +718,15 @@ class JobManager:
                 out.append({"label": lbl, "path": norm})
         return out
 
+    def _copy_staged_to_project(self, up_meta: dict[str, Any], project_dir: Path) -> tuple[Path, float | None]:
+        src = Path(up_meta["path"])
+        dest = project_dir / f"source_voice{src.suffix.lower()}"
+        shutil.copy2(src, dest)
+        align_src = up_meta.get("alignment_path")
+        if align_src and Path(align_src).is_file():
+            shutil.copy2(Path(align_src), project_dir / "source_voice.alignment.json")
+        return dest, up_meta.get("duration_sec")
+
     def start_job(self, payload: dict[str, Any]) -> StudioJob:
         upload_id = str(payload.get("upload_id") or "").strip()
         with self._lock:
@@ -476,7 +737,6 @@ class JobManager:
         if errors:
             raise ValueError(" ".join(errors))
 
-        assert staged_path is not None and up_meta is not None
         script = str(payload["script"]).strip()
         guidance = str(payload["guidance"]).strip()
         template_id = str(payload["template_id"]).strip()
@@ -485,6 +745,9 @@ class JobManager:
         video_name = _safe_video_name(str(payload["video_name"]))
         video_format = str(payload["video_format"]).strip().lower().lstrip(".")
         output_dir = Path(str(payload["output_dir"]).strip()).expanduser().resolve()
+        voice_mode = str(payload.get("voice_mode") or "file").strip().lower() or "file"
+        tts_provider = str(payload.get("tts_provider") or "elevenlabs").strip().lower() or "elevenlabs"
+        tts_voice_id = str(payload.get("tts_voice_id") or "").strip()
 
         agent_info = next((a for a in detect_available_agents() if a["id"] == agent), None)
         if not agent_info or not agent_info["available"]:
@@ -496,10 +759,12 @@ class JobManager:
         project_dir = self.projects_dir / f"{stamp}-{slug}"
         project_dir.mkdir(parents=True, exist_ok=True)
 
-        voice_dest = project_dir / f"source_voice{staged_path.suffix.lower()}"
-        shutil.copy2(staged_path, voice_dest)
+        voice_dest: Path | None = None
+        audio_dur: float | None = None
+        if up_meta and staged_path and staged_path.is_file():
+            voice_dest, audio_dur = self._copy_staged_to_project(up_meta, project_dir)
 
-        dur = float(up_meta["duration_sec"] or 0.0)
+        dur = float(audio_dur or 0.0)
         estimate = estimate_production_time(dur, len(script.split()), agent_id=agent, ratio=ratio)
         job = StudioJob(job_id, project_dir, slug, estimate, payload)
         with self._lock:
@@ -507,7 +772,10 @@ class JobManager:
 
         thread = threading.Thread(
             target=self._run_worker,
-            args=(job, template_id, ratio, agent, voice_dest, up_meta.get("duration_sec"), guidance, script, video_name, video_format, output_dir),
+            args=(
+                job, template_id, ratio, agent, voice_dest, audio_dur, guidance, script,
+                video_name, video_format, output_dir, voice_mode, tts_provider, tts_voice_id,
+            ),
             daemon=True,
         )
         thread.start()
@@ -531,6 +799,11 @@ class JobManager:
     def _run_step(self, job: StudioJob, cmd: list[str], cwd: Path, label: str) -> int:
         job.append_log(f"$ {' '.join(cmd)}", "cmd")
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        settings = voice_sync.load_studio_settings()
+        if settings.get("elevenlabs_api_key"):
+            env["ELEVENLABS_API_KEY"] = settings["elevenlabs_api_key"]
+        if settings.get("gemini_api_key"):
+            env["GEMINI_API_KEY"] = settings["gemini_api_key"]
         proc = subprocess.Popen(
             cmd,
             cwd=str(cwd),
@@ -624,19 +897,35 @@ class JobManager:
         template_id: str,
         ratio: str,
         agent: str,
-        voice_file: Path,
+        voice_file: Path | None,
         audio_dur: float | None,
         guidance: str,
         script: str,
         video_name: str,
         video_format: str,
         output_dir: Path,
+        voice_mode: str = "file",
+        tts_provider: str = "elevenlabs",
+        tts_voice_id: str = "",
     ) -> None:
         job.update_state(status="running", phase="scaffold")
         stop_watch = threading.Event()
         watcher = threading.Thread(target=self._poll_artifacts, args=(job, stop_watch), daemon=True)
         watcher.start()
         try:
+            if voice_file is None and voice_mode == "script":
+                prov_label = "ElevenLabs" if tts_provider == "elevenlabs" else "Google AI Studio"
+                job.append_log(f"[studio] Generating voiceover from script via {prov_label}...", "info")
+                tts_meta = self.generate_tts(script, provider=tts_provider, voice_id=tts_voice_id)
+                with self._lock:
+                    up_meta = self.uploads[tts_meta["upload_id"]]
+                voice_file, audio_dur = self._copy_staged_to_project(up_meta, job.project_dir)
+                job.append_log(
+                    f"[studio] Voiceover ready: {voice_file.name} ({audio_dur or 0:.1f}s via {prov_label})",
+                    "info",
+                )
+            assert voice_file is not None
+
             job.append_log("[studio] Step 1/3 — Analyzing old visual plans in History DB...", "info")
             analysis = history_db.analyze_visual_plans()
             job.append_log(
@@ -788,6 +1077,7 @@ def _make_handler(manager: JobManager):
                 catalog = history_db.load_catalog()
                 analysis = history_db.analyze_visual_plans()
                 recent = history_db.get_recent_history(limit=4)
+                settings_summary = voice_sync.public_settings_summary()
                 self._send_json(200, {
                     "templates": catalog["templates"],
                     "palettes": catalog["palettes"],
@@ -797,7 +1087,27 @@ def _make_handler(manager: JobManager):
                     "variety_analysis": analysis,
                     "recent_videos": recent,
                     "estimate_default": estimate_production_time(0.0, 45, "agy", "9:16"),
+                    "settings": settings_summary,
+                    "tts_providers": [
+                        {"id": "elevenlabs", "name": "ElevenLabs", "configured": settings_summary["elevenlabs_configured"]},
+                        {"id": "aistudio", "name": "Google AI Studio", "configured": settings_summary["gemini_configured"]},
+                    ],
+                    "aistudio_voices": voice_sync.AISTUDIO_VOICES,
+                    "elevenlabs_voices": voice_sync.ELEVENLABS_DEFAULT_VOICES,
                 })
+                return
+
+            if path == "/api/settings":
+                self._send_json(200, voice_sync.public_settings_summary())
+                return
+
+            if path == "/api/voices":
+                qs = urllib.parse.parse_qs(parsed.query)
+                provider = (qs.get("provider", ["elevenlabs"])[0] or "elevenlabs").strip().lower()
+                try:
+                    self._send_json(200, list_voices_for_provider(provider))
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
                 return
 
             if path.startswith("/api/jobs/") and path.endswith("/events"):
@@ -834,6 +1144,15 @@ def _make_handler(manager: JobManager):
                     job.unsubscribe(q)
                 return
 
+            if path.startswith("/staging/"):
+                rel = urllib.parse.unquote(path[len("/staging/"):]).lstrip("/")
+                target = (manager.staging_dir / rel).resolve()
+                if not target.is_relative_to(manager.staging_dir):
+                    self._send_json(403, {"error": "Forbidden path"})
+                    return
+                self._serve_file(target, support_range=True)
+                return
+
             if path.startswith("/projects/"):
                 rel = urllib.parse.unquote(path[len("/projects/"):]).lstrip("/")
                 target = (manager.projects_dir / rel).resolve()
@@ -862,6 +1181,58 @@ def _make_handler(manager: JobManager):
                     self._send_json(400, {"error": str(exc)})
                     return
                 self._send_json(200, meta)
+                return
+
+            if path == "/api/settings":
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                    if not isinstance(body, dict):
+                        raise ValueError("JSON object expected.")
+                    voice_sync.save_studio_settings(body)
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(400, {"error": f"Invalid settings payload: {exc}"})
+                    return
+                self._send_json(200, voice_sync.public_settings_summary())
+                return
+
+            if path == "/api/tts":
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                    meta = manager.generate_tts(
+                        text=str(body.get("text") or ""),
+                        provider=str(body.get("provider") or "elevenlabs"),
+                        voice_id=str(body.get("voice_id") or ""),
+                        model_id=str(body.get("model_id") or ""),
+                        style_prompt=str(body.get("style_prompt") or ""),
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(500, {"error": f"Voice synthesis failed: {exc}"})
+                    return
+                self._send_json(200, meta)
+                return
+
+            if path == "/api/chat":
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                    result = run_studio_chat(
+                        messages=body.get("messages") or [],
+                        context=body.get("context") or {},
+                        backend=str(body.get("backend") or "auto"),
+                        agent_id=body.get("agent"),
+                    )
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(500, {"error": f"Studio chat failed: {exc}"})
+                    return
+                self._send_json(200, result)
                 return
 
             if path == "/api/browse-dir":

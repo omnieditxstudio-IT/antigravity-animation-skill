@@ -53,6 +53,15 @@
       "accent2": "#16a34a",
       "danger": "#e11d48",
       "mint": "#34d399"
+    },
+    "paradox-crimson": {
+      "bgDark": "#0f0a19",
+      "bgLight": "#fbf5eb",
+      "ink": "#1a1426",
+      "accent1": "#f43f5e",
+      "accent2": "#06b6d4",
+      "danger": "#e11d48",
+      "mint": "#34d399"
     }
   },
   "templates": {
@@ -118,6 +127,24 @@
       "style_arc": ["character-acting", "collage-25d", "editorial-motion", "sketch-notebook", "spatial-3d", "character-acting"],
       "transition_signature": ["iris_wipe", "paper_tear", "whip_pan", "zoom_through", "shutter_split"],
       "camera_signature": ["pan_right", "push_in", "pull_out", "pan_left"]
+    },
+    "what-if-scenario": {
+      "name": "What-If Hypothetical & Split Reality",
+      "best_for": "What-If thought experiments, counterfactual science, timeline escalation, split-screen A-vs-B scenarios",
+      "opener_style": "editorial-motion",
+      "stage_world": "studio-clean",
+      "character_look": "pip",
+      "default_palette": "paradox-crimson",
+      "style_arc": ["editorial-motion", "sketch-notebook", "character-acting", "spatial-3d", "collage-25d", "editorial-motion"],
+      "transition_signature": ["shutter_split", "whip_pan", "zoom_through", "paper_tear", "flash_cut"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"],
+      "story_beats": [
+        "1. Bold 'WHAT IF...?' premise hook + split Reality vs Hypothesis comparison",
+        "2. Immediate chain-reaction diagram (sketch-notebook) showing the first domino",
+        "3. Acted human/character reaction or physical consequence (character-acting)",
+        "4. Macro/3D planetary or systemic scale escalation (spatial-3d)",
+        "5. Surprising twist, aftermath collage & final takeaway"
+      ]
     }
   }
 }

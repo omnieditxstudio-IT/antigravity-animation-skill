@@ -7,14 +7,19 @@ Automated self-tests for the multi-style anti-robotic animation suite:
 - JS engine kinematics & physics checks via Node
 """
 
+import base64
+import io
 import json
+import os
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -529,6 +534,311 @@ class PipelineTests(unittest.TestCase):
             self.assertAlmostEqual(sfx_active / report["voice_rms"], 0.50, delta=0.08)
             self.assertGreater(report["voice_rms"], sfx_active)
             self.assertGreater(sfx_active, report["actual_bgm_rms"])
+
+    def test_voice_modes_settings_tts_and_chat_endpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            settings_file = tmp / "settings.json"
+            projects_dir = tmp / "Projects"
+
+            # Isolate settings and clear env keys so test never reads/mutates user ~/.kinetic-studio/settings.json
+            clean_env = {
+                "KINETIC_STUDIO_SETTINGS": str(settings_file),
+                "ELEVENLABS_API_KEY": "",
+                "GEMINI_API_KEY": "",
+                "GOOGLE_API_KEY": "",
+            }
+            with mock.patch.dict(os.environ, clean_env, clear=False):
+                # 1. Script mode validation requires API key (or staged audio)
+                base_payload = {
+                    "template_id": "auto",
+                    "ratio": "9:16",
+                    "agent": "agy",
+                    "video_name": "tts-demo",
+                    "video_format": "mp4",
+                    "output_dir": str(tmp),
+                    "guidance": "Bright daylight style with crisp typography.",
+                    "script": "Wait two seconds before answering your phone.",
+                    "voice_mode": "script",
+                    "tts_provider": "elevenlabs",
+                }
+                errs_missing = studio_server.validate_job_payload(base_payload, None)
+                self.assertTrue(any("ElevenLabs" in e for e in errs_missing), errs_missing)
+
+                # 2. Decode Google AI Studio raw L16 PCM into a valid WAV
+                pcm_samples = np.zeros(2400, dtype=np.int16).tobytes()
+                inline_wav = voice_sync.decode_aistudio_inline_audio(
+                    {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(pcm_samples).decode("ascii")},
+                    tmp / "decoded_24k.wav",
+                )
+                with wave.open(str(inline_wav), "rb") as wf:
+                    self.assertEqual(wf.getframerate(), 24000)
+                    self.assertEqual(wf.getnchannels(), 1)
+                    self.assertEqual(wf.getnframes(), 2400)
+
+                # 3. Chat block extraction helper
+                sample_reply = (
+                    "Here is a punchier hook.\n\n"
+                    "```script\nStop scrolling for two seconds.\n```\n\n"
+                    "```guidance\nOpen in daylight studio with bold kinetic ink.\n```"
+                )
+                ext_script, ext_guidance = studio_server.extract_chat_blocks(sample_reply)
+                self.assertEqual(ext_script, "Stop scrolling for two seconds.")
+                self.assertEqual(ext_guidance, "Open in daylight studio with bold kinetic ink.")
+
+                # 4. Live HTTP flows for /api/settings, /api/voices, /api/tts (AI Studio + ElevenLabs), /api/chat, /staging/
+                httpd, port, _mgr = studio_server.start_studio_server(port=0, projects_dir=projects_dir)
+                base = f"http://127.0.0.1:{port}"
+                try:
+                    # Save both API keys via /api/settings & verify secrets are masked in response
+                    save_req = urllib.request.Request(
+                        f"{base}/api/settings",
+                        data=json.dumps({
+                            "elevenlabs_api_key": "xi-secret-12345678",
+                            "gemini_api_key": "AIza-secret-98765432",
+                            "default_tts_provider": "aistudio",
+                        }).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(save_req) as r:
+                        saved = json.loads(r.read().decode("utf-8"))
+                        self.assertTrue(saved["elevenlabs_configured"])
+                        self.assertTrue(saved["gemini_configured"])
+                        self.assertNotIn("12345678", json.dumps(saved))
+                        self.assertNotIn("98765432", json.dumps(saved))
+                        self.assertEqual(saved["default_tts_provider"], "aistudio")
+
+                    # Now script-mode validation passes with saved keys
+                    self.assertEqual(studio_server.validate_job_payload(base_payload, None), [])
+                    self.assertEqual(
+                        studio_server.validate_job_payload({**base_payload, "tts_provider": "aistudio"}, None),
+                        [],
+                    )
+
+                    # Updating non-key setting preserves saved API keys
+                    keep_req = urllib.request.Request(
+                        f"{base}/api/settings",
+                        data=json.dumps({"gemini_tts_voice": "Puck"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(keep_req) as r:
+                        kept = json.loads(r.read().decode("utf-8"))
+                        self.assertTrue(kept["elevenlabs_configured"])
+                        self.assertTrue(kept["gemini_configured"])
+                        self.assertEqual(kept["gemini_tts_voice"], "Puck")
+
+                    # /api/voices for Google AI Studio
+                    with urllib.request.urlopen(f"{base}/api/voices?provider=aistudio") as r:
+                        v_data = json.loads(r.read().decode("utf-8"))
+                        self.assertEqual(v_data["provider"], "aistudio")
+                        self.assertIn("Kore", {v["id"] for v in v_data["voices"]})
+
+                    # Mocked requests.post for AI Studio TTS, ElevenLabs TTS, and Gemini Chat
+                    valid_wav_buf = io.BytesIO()
+                    with wave.open(valid_wav_buf, "wb") as wf:
+                        wf.setnchannels(1)
+                        wf.setsampwidth(2)
+                        wf.setframerate(24000)
+                        wf.writeframes(np.zeros(4800, dtype=np.int16).tobytes())
+                    tiny_wav_bytes = valid_wav_buf.getvalue()
+
+                    def fake_post(url, headers=None, params=None, json=None, timeout=None):
+                        resp = mock.Mock()
+                        resp.status_code = 200
+                        if "with-timestamps" in url:
+                            # Reuse a tiny valid WAV payload decoded as base64; ffmpeg handles conversion when aligning
+                            resp.json.return_value = {
+                                "audio_base64": base64.b64encode(tiny_wav_bytes).decode("ascii"),
+                                "normalized_alignment": {
+                                    "characters": list("Hello world"),
+                                    "character_start_times_seconds": [i * 0.05 for i in range(11)],
+                                    "character_end_times_seconds": [(i + 1) * 0.05 for i in range(11)],
+                                },
+                            }
+                        elif "preview-tts" in url:
+                            resp.json.return_value = {
+                                "candidates": [{
+                                    "content": {
+                                        "parts": [{
+                                            "inlineData": {
+                                                "mimeType": "audio/L16;codec=pcm;rate=24000",
+                                                "data": base64.b64encode(pcm_samples).decode("ascii"),
+                                            }
+                                        }]
+                                    }
+                                }]
+                            }
+                        else:
+                            resp.json.return_value = {
+                                "candidates": [{"content": {"parts": [{"text": sample_reply}]}}]
+                            }
+                        return resp
+
+                    with mock.patch("requests.post", side_effect=fake_post):
+                        # 4a. Google AI Studio TTS generation + staging playback
+                        tts_ai_req = urllib.request.Request(
+                            f"{base}/api/tts",
+                            data=json.dumps({
+                                "text": "Hello world from AI Studio",
+                                "provider": "aistudio",
+                                "voice_id": "Kore",
+                            }).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(tts_ai_req) as r:
+                            ai_meta = json.loads(r.read().decode("utf-8"))
+                            self.assertEqual(ai_meta["provider"], "aistudio")
+                            self.assertEqual(ai_meta["voice_id"], "Kore")
+                            self.assertTrue(ai_meta["audio_url"].startswith("/staging/"))
+                        with urllib.request.urlopen(f"{base}{ai_meta['audio_url']}") as r:
+                            self.assertEqual(r.status, 200)
+                            self.assertTrue(r.read().startswith(b"RIFF"))
+
+                        # 4b. ElevenLabs TTS generation stages .alignment.json sidecar + voice_sync reuses it without Whisper
+                        tts_el_req = urllib.request.Request(
+                            f"{base}/api/tts",
+                            data=json.dumps({
+                                "text": "Hello world",
+                                "provider": "elevenlabs",
+                                "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+                            }).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(tts_el_req) as r:
+                            el_meta = json.loads(r.read().decode("utf-8"))
+                            self.assertEqual(el_meta["provider"], "elevenlabs")
+                            self.assertTrue(el_meta["alignment_available"])
+
+                        # Verify sidecar alignment works end-to-end inside voice_sync.import_and_align_audio
+                        proj_align = tmp / "align_proj"
+                        proj_align.mkdir()
+                        # Write a valid tiny WAV next to the sidecar so ffmpeg converts reliably in test
+                        test_src_wav = proj_align / "source_voice.wav"
+                        test_src_wav.write_bytes(tiny_wav_bytes)
+                        shutil_src_align = _mgr.uploads[el_meta["upload_id"]]["alignment_path"]
+                        (proj_align / "source_voice.alignment.json").write_text(
+                            Path(shutil_src_align).read_text(encoding="utf-8"), encoding="utf-8"
+                        )
+                        _rw, aligned_words, align_cost = voice_sync.import_and_align_audio(
+                            proj_align,
+                            test_src_wav,
+                            {"beats": [{"id": "B1", "narration": "Hello world"}]},
+                        )
+                        self.assertEqual([w["word"] for w in aligned_words], ["Hello", "world"])
+                        self.assertEqual(align_cost["provider"], "elevenlabs")
+
+                        # 4c. Studio Chat endpoint via Google AI Studio
+                        chat_req = urllib.request.Request(
+                            f"{base}/api/chat",
+                            data=json.dumps({
+                                "messages": [{"role": "user", "content": "Write a 5s hook"}],
+                                "context": {"ratio": "9:16", "template_id": "auto"},
+                            }).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(chat_req) as r:
+                            chat_res = json.loads(r.read().decode("utf-8"))
+                            self.assertEqual(chat_res["backend"], "aistudio")
+                            self.assertEqual(chat_res["extracted_script"], "Stop scrolling for two seconds.")
+                            self.assertEqual(chat_res["extracted_guidance"], "Open in daylight studio with bold kinetic ink.")
+
+                    # Clear key & confirm cleared
+                    clr_req = urllib.request.Request(
+                        f"{base}/api/settings",
+                        data=json.dumps({"clear_elevenlabs_key": True}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(clr_req) as r:
+                        cleared = json.loads(r.read().decode("utf-8"))
+                        self.assertFalse(cleared["elevenlabs_configured"])
+                finally:
+                    httpd.shutdown()
+                    httpd.server_close()
+
+    def test_what_if_template_scaffold_split_stage_and_audit(self) -> None:
+        cat = history_db.load_catalog()
+        self.assertIn("what-if-scenario", cat["templates"])
+        self.assertIn("paradox-crimson", cat["palettes"])
+        tpl = cat["templates"]["what-if-scenario"]
+        self.assertEqual(tpl["opener_style"], "editorial-motion")
+        self.assertEqual(tpl["default_palette"], "paradox-crimson")
+        self.assertEqual(tpl["character_look"], "pip")
+        self.assertGreaterEqual(len(tpl.get("story_beats", [])), 5)
+
+        styles_url = (ENGINE_CORE / "styles.js").resolve().as_uri()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import {{ drawSplitRealityStage }} from '{styles_url}';
+        const noop = () => ({{ width: 90 }});
+        const ctx = new Proxy({{}}, {{
+          get: (_, p) => p === 'measureText' ? noop : (['fillStyle','strokeStyle','lineWidth','font','textAlign','textBaseline','globalAlpha'].includes(p) ? '' : noop)
+        }});
+        drawSplitRealityStage(ctx, 1080, 1920, 0.8, 0.75, {{ leftLabel: 'REALITY', rightLabel: 'WHAT IF' }});
+        drawSplitRealityStage(ctx, 1920, 1080, 1.4, 1.0, {{ leftLabel: 'NOW', rightLabel: 'ZERO GRAVITY' }});
+        console.log('SPLIT_STAGE_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("SPLIT_STAGE_OK", res.stdout)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "what_if_proj"
+            db = tmp / "hist.db"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "init_project.py"), str(proj), "--template", "what-if-scenario", "--ratio", "9:16", "--db", str(db)],
+                check=True,
+            )
+            beats_cfg = json.loads((proj / "beats.json").read_text(encoding="utf-8"))
+            self.assertEqual(beats_cfg["template_id"], "what-if-scenario")
+            self.assertEqual(beats_cfg["palette_id"], "paradox-crimson")
+            self.assertEqual(beats_cfg["beats"][0]["style"], "editorial-motion")
+            self.assertGreaterEqual(len(beats_cfg.get("story_beats", [])), 5)
+            self.assertIn("CHARACTER_LOOKS.pip", (proj / "scenes.js").read_text(encoding="utf-8"))
+
+            # Verify plan_and_audit passes cleanly with generated draft words
+            voice_sync.write_wav_mono(proj / "voice.wav", np.zeros(voice_sync.SAMPLE_RATE * 10, dtype=np.float32), voice_sync.SAMPLE_RATE)
+            (proj / "words.json").write_text(json.dumps([
+                {"word": f"w{i}", "start": i * 2.2 + 0.1, "end": i * 2.2 + 1.6, "beat_id": b["id"]}
+                for i, b in enumerate(beats_cfg["beats"])
+            ]), encoding="utf-8")
+            subprocess.run([sys.executable, str(SCRIPTS_DIR / "plan_and_audit.py"), str(proj), "--db", str(db)], check=True)
+            report = json.loads((proj / "out" / "audit_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["passed"], report)
+
+            brief = studio_server.build_production_brief(
+                proj, "what-if-demo", "what-if-scenario", "9:16", proj / "voice.wav", 10.0,
+                "Split reality hook", "What if gravity vanished for five seconds?",
+                history_db.analyze_visual_plans(db_path=db),
+            )
+            self.assertIn("Template Narrative Arc", brief.read_text(encoding="utf-8"))
+
+    def test_storybook_stage_and_mira_look(self) -> None:
+        self.assertIn("storybook-twilight", history_db.ALL_WORLDS)
+        rig_url = (ENGINE_CORE / "rig2d.js").resolve().as_uri()
+        styles_url = (ENGINE_CORE / "styles.js").resolve().as_uri()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import {{ CHARACTER_LOOKS, drawCharacter, ACTED_POSES }} from '{rig_url}';
+        import {{ drawStorybookStage }} from '{styles_url}';
+        assert.equal(CHARACTER_LOOKS.mira.skin, 'ink-toon');
+        const noop = () => ({{ width: 80 }});
+        const grad = () => ({{ addColorStop: () => {{}} }});
+        const ctx = new Proxy({{}}, {{
+          get: (_, p) => p === 'createLinearGradient' || p === 'createRadialGradient' ? grad : (p === 'measureText' ? noop : (['fillStyle','strokeStyle','lineWidth','font','textAlign','textBaseline','globalAlpha','lineCap','lineJoin'].includes(p) ? '' : noop))
+        }});
+        const stage = drawStorybookStage(ctx, 1080, 1920, 1.1, {{ chapterTag: 'Chapter I' }});
+        assert.ok(stage.horizonY > 0 && stage.lanternLight);
+        drawCharacter(ctx, {{ ...ACTED_POSES.idle_engaged, x: 540, y: stage.horizonY + 140, tSec: 1.1 }}, CHARACTER_LOOKS.mira);
+        console.log('STORYBOOK_STAGE_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("STORYBOOK_STAGE_OK", res.stdout)
 
 
 if __name__ == "__main__":

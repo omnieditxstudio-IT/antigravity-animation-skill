@@ -23,26 +23,178 @@ import requests
 SAMPLE_RATE = 48000
 DEFAULT_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb"  # George (clear warm narrator)
 DEFAULT_MODEL_ID = "eleven_multilingual_v2"
+DEFAULT_AISTUDIO_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+DEFAULT_AISTUDIO_TTS_VOICE = "Kore"
+DEFAULT_AISTUDIO_CHAT_MODEL = "gemini-2.5-flash"
+
+AISTUDIO_VOICES: list[dict[str, str]] = [
+    {"id": "Kore", "name": "Kore", "tone": "Firm & clear"},
+    {"id": "Puck", "name": "Puck", "tone": "Upbeat & energetic"},
+    {"id": "Charon", "name": "Charon", "tone": "Informative & deep"},
+    {"id": "Fenrir", "name": "Fenrir", "tone": "Excitable & warm"},
+    {"id": "Aoede", "name": "Aoede", "tone": "Breezy & conversational"},
+    {"id": "Leda", "name": "Leda", "tone": "Youthful & crisp"},
+    {"id": "Orus", "name": "Orus", "tone": "Steady & grounded"},
+    {"id": "Zephyr", "name": "Zephyr", "tone": "Bright & friendly"},
+]
+
+ELEVENLABS_DEFAULT_VOICES: list[dict[str, str]] = [
+    {"id": "JBFqnCBsd6RMkjVDRZzb", "name": "George", "category": "premade", "accent": "British"},
+    {"id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel", "category": "premade", "accent": "American"},
+    {"id": "pNInz6obpgDQGcFmaJgB", "name": "Adam", "category": "premade", "accent": "American"},
+    {"id": "EXAVITQu4vr4xnSDxMaL", "name": "Sarah", "category": "premade", "accent": "American"},
+    {"id": "IKne3meq5aSn9XLyUdCD", "name": "Charlie", "category": "premade", "accent": "Australian"},
+    {"id": "TX3LPaxmHKxFdv7VOQHJ", "name": "Liam", "category": "premade", "accent": "American"},
+]
 
 
-def load_api_key(project_dir: Path) -> str | None:
-    key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-    if key:
-        return key
-    for candidate in [
-        project_dir / ".env",
-        project_dir.parent / ".env",
-        Path.cwd() / ".env",
-        Path.home() / ".env",
-    ]:
+def default_settings_path() -> Path:
+    override = os.environ.get("KINETIC_STUDIO_SETTINGS", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    return (Path.home() / ".kinetic-studio" / "settings.json").resolve()
+
+
+def load_studio_settings(settings_path: Path | None = None) -> dict[str, Any]:
+    path = settings_path or default_settings_path()
+    defaults: dict[str, Any] = {
+        "elevenlabs_api_key": "",
+        "elevenlabs_voice_id": DEFAULT_VOICE_ID,
+        "elevenlabs_model_id": DEFAULT_MODEL_ID,
+        "gemini_api_key": "",
+        "gemini_tts_voice": DEFAULT_AISTUDIO_TTS_VOICE,
+        "gemini_tts_model": DEFAULT_AISTUDIO_TTS_MODEL,
+        "gemini_chat_model": DEFAULT_AISTUDIO_CHAT_MODEL,
+        "default_tts_provider": "elevenlabs",
+    }
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                for k in defaults:
+                    if k in loaded and isinstance(loaded[k], str):
+                        defaults[k] = loaded[k].strip()
+        except Exception:
+            pass
+    if defaults["default_tts_provider"] not in ("elevenlabs", "aistudio"):
+        defaults["default_tts_provider"] = "elevenlabs"
+    return defaults
+
+
+def save_studio_settings(updates: dict[str, Any], settings_path: Path | None = None) -> dict[str, Any]:
+    path = settings_path or default_settings_path()
+    cur = load_studio_settings(path)
+
+    for field in (
+        "elevenlabs_voice_id",
+        "elevenlabs_model_id",
+        "gemini_tts_voice",
+        "gemini_tts_model",
+        "gemini_chat_model",
+        "default_tts_provider",
+    ):
+        if field in updates and isinstance(updates[field], str) and updates[field].strip():
+            cur[field] = updates[field].strip()
+
+    if cur["default_tts_provider"] not in ("elevenlabs", "aistudio"):
+        cur["default_tts_provider"] = "elevenlabs"
+
+    if updates.get("clear_elevenlabs_key"):
+        cur["elevenlabs_api_key"] = ""
+    elif isinstance(updates.get("elevenlabs_api_key"), str) and updates["elevenlabs_api_key"].strip():
+        cur["elevenlabs_api_key"] = updates["elevenlabs_api_key"].strip()
+
+    if updates.get("clear_gemini_key"):
+        cur["gemini_api_key"] = ""
+    elif isinstance(updates.get("gemini_api_key"), str) and updates["gemini_api_key"].strip():
+        cur["gemini_api_key"] = updates["gemini_api_key"].strip()
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return cur
+
+
+def _mask_secret(val: str) -> str:
+    if not val:
+        return ""
+    if len(val) <= 6:
+        return "*" * len(val)
+    return f"{val[:3]}…{val[-4:]}"
+
+
+def _read_env_vars(project_dir: Path | None = None) -> dict[str, str]:
+    found: dict[str, str] = {}
+    cands = []
+    if project_dir is not None:
+        cands.extend([project_dir / ".env", project_dir.parent / ".env"])
+    cands.extend([Path.cwd() / ".env", Path.home() / ".env"])
+    for candidate in cands:
         if candidate.is_file():
             for line in candidate.read_text(encoding="utf-8", errors="ignore").splitlines():
                 line = line.strip()
-                if line.startswith("ELEVENLABS_API_KEY="):
-                    val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    if val:
-                        return val
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and v and k not in found:
+                    found[k] = v
+    return found
+
+
+def resolve_provider_api_key(
+    provider: str,
+    project_dir: Path | None = None,
+    prefer_settings: bool = False,
+    settings_path: Path | None = None,
+) -> str | None:
+    settings = load_studio_settings(settings_path)
+    if provider == "elevenlabs":
+        setting_key = settings.get("elevenlabs_api_key", "").strip()
+        env_names = ("ELEVENLABS_API_KEY",)
+    elif provider == "aistudio":
+        setting_key = settings.get("gemini_api_key", "").strip()
+        env_names = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+    else:
+        return None
+
+    env_val = next((os.environ.get(n, "").strip() for n in env_names if os.environ.get(n, "").strip()), "")
+    dotenv = _read_env_vars(project_dir)
+    dotenv_val = next((dotenv.get(n, "").strip() for n in env_names if dotenv.get(n, "").strip()), "")
+
+    order = [setting_key, env_val, dotenv_val] if prefer_settings else [env_val, dotenv_val, setting_key]
+    for item in order:
+        if item:
+            return item
     return None
+
+
+def public_settings_summary(settings_path: Path | None = None) -> dict[str, Any]:
+    s = load_studio_settings(settings_path)
+    el_key = resolve_provider_api_key("elevenlabs", prefer_settings=True, settings_path=settings_path) or ""
+    gm_key = resolve_provider_api_key("aistudio", prefer_settings=True, settings_path=settings_path) or ""
+    return {
+        "elevenlabs_configured": bool(el_key),
+        "elevenlabs_masked": _mask_secret(el_key),
+        "elevenlabs_source": "settings" if s.get("elevenlabs_api_key") else ("env" if el_key else "none"),
+        "elevenlabs_voice_id": s["elevenlabs_voice_id"],
+        "elevenlabs_model_id": s["elevenlabs_model_id"],
+        "gemini_configured": bool(gm_key),
+        "gemini_masked": _mask_secret(gm_key),
+        "gemini_source": "settings" if s.get("gemini_api_key") else ("env" if gm_key else "none"),
+        "gemini_tts_voice": s["gemini_tts_voice"],
+        "gemini_tts_model": s["gemini_tts_model"],
+        "gemini_chat_model": s["gemini_chat_model"],
+        "default_tts_provider": s["default_tts_provider"],
+    }
+
+
+def load_api_key(project_dir: Path) -> str | None:
+    return resolve_provider_api_key("elevenlabs", project_dir=project_dir, prefer_settings=False)
 
 
 def chars_to_words(alignment: dict[str, Any]) -> list[dict[str, Any]]:
@@ -187,22 +339,51 @@ def trim_pauses(
     return out, updated_words
 
 
-def synthesize_elevenlabs(project_dir: Path, beats_cfg: dict[str, Any], api_key: str) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
-    beats = beats_cfg["beats"]
-    full_text = " ".join(b["narration"].strip() for b in beats)
-    voice_id = beats_cfg.get("voice_id") or DEFAULT_VOICE_ID
-    model_id = beats_cfg.get("model_id") or DEFAULT_MODEL_ID
-    voice_settings = beats_cfg.get("voice_settings") or {
+def list_elevenlabs_voices(api_key: str) -> list[dict[str, str]]:
+    """Fetch available voices from the user's ElevenLabs account."""
+    resp = requests.get(
+        "https://api.elevenlabs.io/v1/voices",
+        headers={"xi-api-key": api_key},
+        timeout=15,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"ElevenLabs voices API error {resp.status_code}: {resp.text[:300]}")
+    data = resp.json()
+    voices: list[dict[str, str]] = []
+    for v in data.get("voices", []):
+        vid = str(v.get("voice_id") or "").strip()
+        name = str(v.get("name") or vid).strip()
+        if not vid:
+            continue
+        labels = v.get("labels") or {}
+        voices.append({
+            "id": vid,
+            "name": name,
+            "category": str(v.get("category") or ""),
+            "accent": str(labels.get("accent") or labels.get("description") or ""),
+        })
+    return voices
+
+
+def synthesize_elevenlabs_text(
+    text: str,
+    api_key: str,
+    cache_dir: Path,
+    voice_id: str = DEFAULT_VOICE_ID,
+    model_id: str = DEFAULT_MODEL_ID,
+    voice_settings: dict[str, Any] | None = None,
+) -> tuple[Path, dict[str, Any], bool]:
+    """Synthesize plain text via ElevenLabs `with-timestamps`, returning `(mp3_path, payload, cached)`."""
+    vs = voice_settings or {
         "stability": 0.42,
         "similarity_boost": 0.78,
         "style": 0.32,
         "use_speaker_boost": True,
     }
-
+    clean_text = text.strip()
     cache_key = hashlib.sha256(
-        json.dumps({"text": full_text, "voice_id": voice_id, "model_id": model_id, "vs": voice_settings}, sort_keys=True).encode()
+        json.dumps({"text": clean_text, "voice_id": voice_id, "model_id": model_id, "vs": vs}, sort_keys=True).encode()
     ).hexdigest()[:16]
-    cache_dir = project_dir / ".cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"elevenlabs_{cache_key}.json"
 
@@ -215,7 +396,7 @@ def synthesize_elevenlabs(project_dir: Path, beats_cfg: dict[str, Any], api_key:
             url,
             headers={"xi-api-key": api_key, "Content-Type": "application/json"},
             params={"output_format": "mp3_44100_128"},
-            json={"text": full_text, "model_id": model_id, "voice_settings": voice_settings},
+            json={"text": clean_text, "model_id": model_id, "voice_settings": vs},
             timeout=90,
         )
         if resp.status_code != 200:
@@ -226,8 +407,116 @@ def synthesize_elevenlabs(project_dir: Path, beats_cfg: dict[str, Any], api_key:
 
     audio_bytes = base64.b64decode(payload["audio_base64"])
     raw_mp3 = cache_dir / f"raw_{cache_key}.mp3"
-    raw_wav = cache_dir / f"raw_{cache_key}.wav"
-    raw_mp3.write_bytes(audio_bytes)
+    if not raw_mp3.is_file():
+        raw_mp3.write_bytes(audio_bytes)
+    return raw_mp3, payload, cached
+
+
+def decode_aistudio_inline_audio(inline_data: dict[str, Any], out_wav: Path) -> Path:
+    """Decode Gemini `inlineData` audio (PCM L16 or encoded container) into a playable WAV."""
+    b64_data = inline_data.get("data") or ""
+    if not b64_data:
+        raise RuntimeError("Google AI Studio response contained empty audio data.")
+    mime = str(inline_data.get("mimeType") or inline_data.get("mime_type") or "audio/L16;codec=pcm;rate=24000")
+    raw = base64.b64decode(b64_data)
+    mime_l = mime.lower()
+
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    if "l16" in mime_l or "pcm" in mime_l:
+        m = re.search(r"rate=(\d+)", mime_l)
+        sr = int(m.group(1)) if m else 24000
+        with wave.open(str(out_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(raw)
+        return out_wav
+    if "wav" in mime_l:
+        out_wav.write_bytes(raw)
+        return out_wav
+
+    ext = ".mp3" if "mpeg" in mime_l or "mp3" in mime_l else ".ogg" if "ogg" in mime_l else ".bin"
+    tmp_src = out_wav.with_suffix(ext)
+    tmp_src.write_bytes(raw)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp_src), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+        check=True,
+    )
+    return out_wav
+
+
+def synthesize_aistudio_text(
+    text: str,
+    api_key: str,
+    cache_dir: Path,
+    voice_name: str = DEFAULT_AISTUDIO_TTS_VOICE,
+    model_id: str = DEFAULT_AISTUDIO_TTS_MODEL,
+    style_prompt: str = "",
+) -> tuple[Path, bool]:
+    """Synthesize plain text via Google AI Studio Gemini TTS REST API -> WAV file."""
+    clean_text = text.strip()
+    prompt_text = f"{style_prompt.strip()}: {clean_text}" if style_prompt.strip() else clean_text
+    cache_key = hashlib.sha256(
+        json.dumps({"text": prompt_text, "voice": voice_name, "model": model_id}, sort_keys=True).encode()
+    ).hexdigest()[:16]
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    out_wav = cache_dir / f"aistudio_{cache_key}.wav"
+    if out_wav.is_file() and out_wav.stat().st_size > 44:
+        return out_wav, True
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+    body = {
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice_name or DEFAULT_AISTUDIO_TTS_VOICE,
+                    }
+                }
+            },
+        },
+    }
+    resp = requests.post(
+        url,
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        json=body,
+        timeout=90,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"Google AI Studio TTS error {resp.status_code}: {resp.text[:400]}")
+
+    payload = resp.json()
+    inline_data = None
+    for cand in payload.get("candidates", []):
+        for part in (cand.get("content") or {}).get("parts", []):
+            inl = part.get("inlineData") or part.get("inline_data")
+            if inl and inl.get("data"):
+                inline_data = inl
+                break
+        if inline_data:
+            break
+    if not inline_data:
+        raise RuntimeError("Google AI Studio TTS did not return an audio part.")
+
+    decode_aistudio_inline_audio(inline_data, out_wav)
+    return out_wav, False
+
+
+def synthesize_elevenlabs(project_dir: Path, beats_cfg: dict[str, Any], api_key: str) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
+    beats = beats_cfg["beats"]
+    full_text = " ".join(b["narration"].strip() for b in beats)
+    settings = load_studio_settings()
+    voice_id = beats_cfg.get("voice_id") or settings["elevenlabs_voice_id"] or DEFAULT_VOICE_ID
+    model_id = beats_cfg.get("model_id") or settings["elevenlabs_model_id"] or DEFAULT_MODEL_ID
+    voice_settings = beats_cfg.get("voice_settings")
+
+    cache_dir = project_dir / ".cache"
+    raw_mp3, payload, cached = synthesize_elevenlabs_text(
+        full_text, api_key, cache_dir, voice_id=voice_id, model_id=model_id, voice_settings=voice_settings
+    )
+    raw_wav = cache_dir / f"{raw_mp3.stem}.wav"
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp3), "-ar", str(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", str(raw_wav)],
         check=True,
@@ -244,6 +533,25 @@ def synthesize_elevenlabs(project_dir: Path, beats_cfg: dict[str, Any], api_key:
         "characters_total": len(full_text),
         "cached_take": cached,
     }
+    return raw_wav, words, cost
+
+
+def synthesize_aistudio(project_dir: Path, beats_cfg: dict[str, Any], api_key: str) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
+    beats = beats_cfg["beats"]
+    full_text = " ".join(b["narration"].strip() for b in beats)
+    settings = load_studio_settings()
+    voice_name = beats_cfg.get("aistudio_voice") or settings["gemini_tts_voice"] or DEFAULT_AISTUDIO_TTS_VOICE
+    model_id = beats_cfg.get("aistudio_tts_model") or settings["gemini_tts_model"] or DEFAULT_AISTUDIO_TTS_MODEL
+    raw_wav_24k, cached = synthesize_aistudio_text(
+        full_text, api_key, project_dir / ".cache", voice_name=voice_name, model_id=model_id
+    )
+    raw_wav, words, cost = import_and_align_audio(project_dir, raw_wav_24k, beats_cfg)
+    cost.update({
+        "provider": "aistudio+faster-whisper",
+        "voice_name": voice_name,
+        "model_id": model_id,
+        "cached_take": cached,
+    })
     return raw_wav, words, cost
 
 
@@ -414,11 +722,13 @@ def reconcile_words_with_script(asr_words: list[dict[str, Any]], beats: list[dic
     return aligned
 
 
-def import_and_align_audio(project_dir: Path, audio_path: Path, beats_cfg: dict[str, Any]) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
-    """Import a user-supplied ElevenLabs MP3/WAV and extract script-reconciled word timestamps."""
-    from faster_whisper import WhisperModel
-    import torch
-
+def import_and_align_audio(
+    project_dir: Path,
+    audio_path: Path,
+    beats_cfg: dict[str, Any],
+    alignment_json: Path | None = None,
+) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
+    """Import a user-supplied or studio-generated MP3/WAV and extract script-reconciled word timestamps."""
     cache_dir = project_dir / ".cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     raw_wav = cache_dir / f"imported_{audio_path.stem}.wav"
@@ -427,8 +737,31 @@ def import_and_align_audio(project_dir: Path, audio_path: Path, beats_cfg: dict[
         check=True,
     )
     samples, sr = read_wav_mono(raw_wav)
-
     beats = beats_cfg["beats"]
+
+    sidecar = alignment_json or audio_path.with_suffix(".alignment.json")
+    if sidecar.is_file():
+        try:
+            meta = json.loads(sidecar.read_text(encoding="utf-8"))
+            alignment = meta.get("alignment") or meta
+            if alignment.get("characters"):
+                el_words = chars_to_words(alignment)
+                words = reconcile_words_with_script(el_words, beats)
+                cost = {
+                    "provider": str(meta.get("provider") or "elevenlabs-staged"),
+                    "source_file": audio_path.name,
+                    "voice_id": meta.get("voice_id", ""),
+                    "model_id": meta.get("model_id", ""),
+                    "characters_billed": 0,
+                    "cached_take": True,
+                }
+                return raw_wav, words, cost
+        except Exception:
+            pass
+
+    from faster_whisper import WhisperModel
+    import torch
+
     device = "cuda" if torch.cuda.is_available() else "cpu"
     compute_type = "float16" if device == "cuda" else "int8"
     model = WhisperModel("base.en", device=device, compute_type=compute_type)
@@ -461,11 +794,13 @@ def synth_placeholder_cadence(tokens: list[str]) -> np.ndarray:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate ElevenLabs timestamp-aligned voiceover + words.json.")
+    parser = argparse.ArgumentParser(description="Generate timestamp-aligned voiceover (ElevenLabs / Google AI Studio) + words.json.")
     parser.add_argument("project_dir", help="Project directory containing beats.json")
-    parser.add_argument("--input-audio", help="Path to user-supplied voiceover MP3/WAV (uses faster-whisper + script alignment)")
-    parser.add_argument("--fallback-tts", action="store_true", help="Allow free local TTS fallback when ELEVENLABS_API_KEY is absent")
-    parser.add_argument("--force-fallback", action="store_true", help="Force local fallback TTS even if ELEVENLABS_API_KEY is set")
+    parser.add_argument("--input-audio", help="Path to user-supplied or staged voiceover MP3/WAV (reuses sidecar .alignment.json if present)")
+    parser.add_argument("--alignment-json", help="Optional ElevenLabs alignment JSON sidecar matching --input-audio")
+    parser.add_argument("--tts-provider", choices=["elevenlabs", "aistudio"], default="elevenlabs", help="TTS API provider when synthesizing from beats.json")
+    parser.add_argument("--fallback-tts", action="store_true", help="Allow free local TTS fallback when API key is absent")
+    parser.add_argument("--force-fallback", action="store_true", help="Force local fallback TTS even if API key is set")
     parser.add_argument("--max-pause-ms", type=int, default=240, help="Trim silent pauses longer than this (ms)")
     parser.add_argument("--no-trim", action="store_true", help="Keep original pauses without collapsing gaps")
     args = parser.parse_args()
@@ -476,7 +811,8 @@ def main() -> None:
         raise SystemExit(f"Missing beats.json in {project_dir}")
 
     beats_cfg = json.loads(beats_path.read_text(encoding="utf-8"))
-    api_key = load_api_key(project_dir)
+    el_key = resolve_provider_api_key("elevenlabs", project_dir=project_dir, prefer_settings=False)
+    ai_key = resolve_provider_api_key("aistudio", project_dir=project_dir, prefer_settings=False)
 
     if args.input_audio:
         audio_file = Path(args.input_audio)
@@ -484,15 +820,22 @@ def main() -> None:
             audio_file = (project_dir / audio_file).resolve()
         if not audio_file.is_file():
             raise SystemExit(f"Input audio file not found: {audio_file}")
-        raw_wav, words, cost = import_and_align_audio(project_dir, audio_file, beats_cfg)
-    elif api_key and not args.force_fallback:
-        raw_wav, words, cost = synthesize_elevenlabs(project_dir, beats_cfg, api_key)
-    elif args.fallback_tts or args.force_fallback:
+        align_path = Path(args.alignment_json).resolve() if args.alignment_json else None
+        raw_wav, words, cost = import_and_align_audio(project_dir, audio_file, beats_cfg, alignment_json=align_path)
+    elif args.force_fallback:
+        print("[voice_sync] Using free local fallback voice for draft timing.")
+        raw_wav, words, cost = synthesize_local_fallback(project_dir, beats_cfg)
+    elif args.tts_provider == "aistudio" and ai_key:
+        raw_wav, words, cost = synthesize_aistudio(project_dir, beats_cfg, ai_key)
+    elif args.tts_provider == "elevenlabs" and el_key:
+        raw_wav, words, cost = synthesize_elevenlabs(project_dir, beats_cfg, el_key)
+    elif args.fallback_tts:
         print("[voice_sync] Using free local fallback voice for draft timing.")
         raw_wav, words, cost = synthesize_local_fallback(project_dir, beats_cfg)
     else:
+        key_name = "GEMINI_API_KEY" if args.tts_provider == "aistudio" else "ELEVENLABS_API_KEY"
         raise SystemExit(
-            "ELEVENLABS_API_KEY is not set. Set ELEVENLABS_API_KEY, pass --input-audio <file>, "
+            f"{key_name} is not set. Configure it in Web Studio Settings or env, pass --input-audio <file>, "
             "or re-run with --fallback-tts to test locally without API credits."
         )
 

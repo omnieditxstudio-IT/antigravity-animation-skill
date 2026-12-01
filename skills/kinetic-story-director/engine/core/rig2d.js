@@ -214,6 +214,17 @@ export const CHARACTER_LOOKS = {
     whiskers: true,
     hairStyle: 'none',
   },
+  mira: {
+    skin: 'ink-toon',
+    head: '#f5cfa8',
+    hair: '#3b1f2b',
+    top: '#e06d53',
+    bottom: '#2c3e50',
+    shoe: '#eab308',
+    ink: '#21151c',
+    accent: '#eab308',
+    hairStyle: 'bob',
+  },
 };
 
 /** Compute solved rig geometry in world space so props & cameras can bind to joints/hands. */

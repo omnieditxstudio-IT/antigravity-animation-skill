@@ -19,6 +19,7 @@ import {
   drawRoomStage,
   drawRoughArrow,
   drawSketchNode,
+  drawStorybookStage,
   drawTornPaperCard,
 } from '/engine/core/styles.js';
 
@@ -35,7 +36,9 @@ export function renderBeat(sc) {
       ? drawRoomStage(ctx, w, h, globalT)
       : world === 'outdoor-city'
         ? drawOutdoorStage(ctx, w, h, globalT)
-        : drawDaylightStudioStage(ctx, w, h, globalT, { accent: palette.accent2 || '#10b981' });
+        : world === 'storybook-twilight'
+          ? drawStorybookStage(ctx, w, h, globalT, { accent: palette.accent2 || '#eab308' })
+          : drawDaylightStudioStage(ctx, w, h, globalT, { accent: palette.accent2 || '#10b981' });
     const react = clock.cueProgress(globalFrame, 'phone', { beatId: beat.id, leadFrames: 2, durFrames: 12 });
     const crouch = react > 0 ? anticipateAndGo(react) : 0;
     const pose = {
@@ -50,10 +53,10 @@ export function renderBeat(sc) {
     };
     const rig = drawCharacter(ctx, pose, CHARACTER_LOOKS.aria, { rimSide: 1 });
     drawPhoneProp(ctx, rig.armR.end.x, rig.armR.end.y, 1.4, -0.25, { notifCount: react > 0.3 ? 9 : 1 });
-    if (world === 'dusk-room') {
-      drawLightVeil(ctx, w, h, [stage.lampLight, stage.windowLight].filter(Boolean), 0.32);
+    if (world === 'dusk-room' || world === 'storybook-twilight') {
+      drawLightVeil(ctx, w, h, [stage.lampLight, stage.windowLight, stage.lanternLight].filter(Boolean), 0.32);
     }
-    drawDustMotes(ctx, w, h, globalT, { count: 14, color: world === 'dusk-room' ? '#fff4dc' : '#ffffff' });
+    drawDustMotes(ctx, w, h, globalT, { count: 14, color: (world === 'dusk-room' || world === 'storybook-twilight') ? '#fff4dc' : '#ffffff' });
   } else if (beat.style === 'sketch-notebook') {
     drawNotebookBackdrop(ctx, w, h);
     const p1 = clamp(localT / 0.7);
