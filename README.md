@@ -124,7 +124,7 @@ Every video mixes multiple visual modes across beats (never the same style twice
 
 ## Video Templates & Auto-Variety History DB
 
-Every completed render is logged to `~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py). Before planning a new video, the pipeline rotates off recent stage worlds (`studio-clean`, `outdoor-city`, `dusk-room`, `storybook-twilight`), palettes, openers, and transitions (`cooldown_window = 2`).
+Every completed render is logged to `~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py). Before planning a new video, the pipeline rotates off recent stage worlds (`studio-clean`, `outdoor-city`, `dusk-room`, `storybook-twilight`, `cinema-archive`), palettes, openers, and transitions (`cooldown_window = 2`).
 
 | Template ID | Opener Style | Best For |
 | :--- | :--- | :--- |
@@ -132,6 +132,7 @@ Every completed render is logged to `~/.kinetic-studio/history.db` via [`history
 | `stick-figure-acting` | `character-acting` (`pip`) | Expressive stick-figure comedy, What-If & habit explainers |
 | `animal-story` | `character-acting` (`fox`) | Nature & wildlife fables, habit stories & fox/cat mascot explainers |
 | `what-if-scenario` | `editorial-motion` (`pip`) | What-If thought experiments, counterfactual science & split-reality escalation |
+| `documentary-film` | `collage-25d` (`aria`) | Mini-documentaries, historical mysteries, investigative essays & Ken Burns archives |
 | `editorial-explainer` | `collage-25d` (`aria`) | History, business breakdowns, viral essays & comparisons |
 | `blueprint-breakdown` | `sketch-notebook` (`sketch`) | Science, engineering, mechanisms & AI/code explainers |
 | `kinetic-3d-hook` | `spatial-3d` (`aria`) | High-retention curiosity hooks & architecture/scale reveals |

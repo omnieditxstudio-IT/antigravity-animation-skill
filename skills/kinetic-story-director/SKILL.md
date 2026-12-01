@@ -35,7 +35,7 @@ When invoked with a topic, script, or voiceover file:
    ```bash
    python "<SKILL_DIR>/scripts/history_db.py" analyze
    ```
-   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 7 built-in templates (`character-story`, `stick-figure-acting`, `animal-story`, `what-if-scenario`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
+   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 8 built-in templates (`character-story`, `stick-figure-acting`, `animal-story`, `what-if-scenario`, `documentary-film`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
 3. **Preserve Supplied Voiceover:** If a user-supplied `.mp3`/`.wav` voiceover exists in the project folder, align it with `--input-audio "<file>"` rather than regenerating narration.
 
 ### 1. Scaffold Project
@@ -68,7 +68,7 @@ Anchors every beat cut **2 frames before its cue word**, analyzes cached old vis
 Write `<project_dir>/scenes.js` importing shared deterministic primitives from `/engine/core/`:
 - `math.js`: `spring`, `EASING`, `anticipateAndGo`, `squashScale`, `stagger`, `seededRnd`
 - `rig2d.js`: `drawCharacter`, `ACTED_POSES`, `faceAt`, `computeRigGeometry`
-- `styles.js`: `drawRoomStage`, `drawAnimatedSplineChart`, `drawHighlightedHeadline`, `drawSketchNode`, `drawTornPaperCard`, `drawBox3D`
+- `styles.js`: `drawRoomStage`, `drawDocumentaryStage`, `drawDocumentaryLowerThird`, `drawAnimatedSplineChart`, `drawHighlightedHeadline`, `drawSketchNode`, `drawTornPaperCard`, `drawBox3D`
 - `lighting.js`: `drawLightVeil`, `drawDustMotes`, `drawVignette`
 
 Then build low-level non-robotic SFX (`yt-dlp` real YouTube clips cached locally with automatic DSP fallback, plus animal SFX `chirp`/`meow`/`bark`/`rustle`/`footstep`) and even lower voice-ducked continuous BGM mastered to `-14 LUFS`:

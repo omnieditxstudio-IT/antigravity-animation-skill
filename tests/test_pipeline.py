@@ -840,6 +840,79 @@ class PipelineTests(unittest.TestCase):
         res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
         self.assertIn("STORYBOOK_STAGE_OK", res.stdout)
 
+    def test_documentary_template_scaffold_stage_and_audit(self) -> None:
+        cat = history_db.load_catalog()
+        self.assertIn("documentary-film", cat["templates"])
+        self.assertIn("cinema-archive", cat["palettes"])
+        self.assertIn("cinema-archive", history_db.ALL_WORLDS)
+        tpl = cat["templates"]["documentary-film"]
+        self.assertEqual(tpl["opener_style"], "collage-25d")
+        self.assertEqual(tpl["stage_world"], "cinema-archive")
+        self.assertEqual(tpl["default_palette"], "cinema-archive")
+        self.assertEqual(tpl["character_look"], "aria")
+        self.assertGreaterEqual(len(tpl.get("story_beats", [])), 5)
+
+        styles_url = (ENGINE_CORE / "styles.js").resolve().as_uri()
+        rig_url = (ENGINE_CORE / "rig2d.js").resolve().as_uri()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import {{ drawDocumentaryStage, drawDocumentaryLowerThird }} from '{styles_url}';
+        import {{ CHARACTER_LOOKS, drawCharacter, ACTED_POSES }} from '{rig_url}';
+        const noop = () => ({{ width: 90 }});
+        const grad = () => ({{ addColorStop: () => {{}} }});
+        const ctx = new Proxy({{}}, {{
+          get: (_, p) => p === 'createLinearGradient' || p === 'createRadialGradient' ? grad : (p === 'measureText' ? noop : (['fillStyle','strokeStyle','lineWidth','font','textAlign','textBaseline','globalAlpha','lineCap','lineJoin'].includes(p) ? '' : noop))
+        }});
+        const s9 = drawDocumentaryStage(ctx, 1080, 1920, 0.9, {{ dateTag: 'NOV 1969 · ARCHIVE' }});
+        assert.ok(s9.horizonY > 0 && s9.projectorLight);
+        drawCharacter(ctx, {{ ...ACTED_POSES.idle_engaged, x: 540, y: s9.horizonY + 140, tSec: 0.9 }}, CHARACTER_LOOKS.aria);
+        drawDocumentaryLowerThird(ctx, 1080, 1920, 'PROJECT APOLLO', 'Archival Telemetry Log', 0.85);
+        const s16 = drawDocumentaryStage(ctx, 1920, 1080, 1.6, {{ dateTag: 'CASE FILE 04' }});
+        assert.ok(s16.horizonY > 0 && s16.projectorLight);
+        drawDocumentaryLowerThird(ctx, 1920, 1080, 'DECLASSIFIED 1974', 'Maritime Signal Record', 1.0);
+        console.log('DOCUMENTARY_STAGE_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("DOCUMENTARY_STAGE_OK", res.stdout)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "doc_proj"
+            db = tmp / "hist.db"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "init_project.py"), str(proj), "--template", "documentary-film", "--ratio", "16:9", "--db", str(db)],
+                check=True,
+            )
+            beats_cfg = json.loads((proj / "beats.json").read_text(encoding="utf-8"))
+            self.assertEqual(beats_cfg["template_id"], "documentary-film")
+            self.assertEqual(beats_cfg["palette_id"], "cinema-archive")
+            self.assertEqual(beats_cfg["stage_world"], "cinema-archive")
+            self.assertEqual(beats_cfg["beats"][0]["style"], "collage-25d")
+            self.assertGreaterEqual(len(beats_cfg.get("story_beats", [])), 5)
+            scenes_txt = (proj / "scenes.js").read_text(encoding="utf-8")
+            self.assertIn("CHARACTER_LOOKS.aria", scenes_txt)
+            self.assertIn("drawDocumentaryStage", scenes_txt)
+            self.assertIn("cinema-archive", scenes_txt)
+
+            voice_sync.write_wav_mono(proj / "voice.wav", np.zeros(voice_sync.SAMPLE_RATE * 10, dtype=np.float32), voice_sync.SAMPLE_RATE)
+            (proj / "words.json").write_text(json.dumps([
+                {"word": f"w{i}", "start": i * 2.2 + 0.1, "end": i * 2.2 + 1.6, "beat_id": b["id"]}
+                for i, b in enumerate(beats_cfg["beats"])
+            ]), encoding="utf-8")
+            subprocess.run([sys.executable, str(SCRIPTS_DIR / "plan_and_audit.py"), str(proj), "--db", str(db)], check=True)
+            report = json.loads((proj / "out" / "audit_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["passed"], report)
+
+            brief = studio_server.build_production_brief(
+                proj, "apollo-doc", "documentary-film", "16:9", proj / "voice.wav", 10.0,
+                "Archival documentary tone with slow Ken Burns push-ins",
+                "In November 1969 an anomalous radio signal crossed the Pacific.",
+                history_db.analyze_visual_plans(db_path=db),
+            )
+            brief_txt = brief.read_text(encoding="utf-8")
+            self.assertIn("Template Narrative Arc", brief_txt)
+            self.assertIn("Cold-open archival hook", brief_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

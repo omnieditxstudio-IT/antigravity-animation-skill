@@ -15,6 +15,7 @@ Eliminate single-theme fatigue by mixing 4 distinct visual registers cleanly alo
 
 1. **`editorial-motion` (Proof, Stats, UI, Contrast):**
    - `drawEditorialBackdrop()` with slow moving gridlines + subtle accent orb.
+   - `drawDocumentaryStage()` + `drawDocumentaryLowerThird()` for cinema letterbox framing, date stamps, and documentary callouts.
    - `drawAnimatedSplineChart()` for draw-on metrics with glowing tip + badge.
    - `drawHighlightedHeadline()` for tactile highlighter-sweep emphasis (1-4 words max, never bullet paragraphs).
 2. **`sketch-notebook` (Clarity & Mechanism Breakdown):**

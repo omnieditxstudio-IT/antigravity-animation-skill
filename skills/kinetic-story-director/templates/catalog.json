@@ -62,6 +62,15 @@
       "accent2": "#06b6d4",
       "danger": "#e11d48",
       "mint": "#34d399"
+    },
+    "cinema-archive": {
+      "bgDark": "#0c0e12",
+      "bgLight": "#f3ead8",
+      "ink": "#171614",
+      "accent1": "#e2a84b",
+      "accent2": "#5ba4cf",
+      "danger": "#e11d48",
+      "mint": "#34d399"
     }
   },
   "templates": {
@@ -144,6 +153,24 @@
         "3. Acted human/character reaction or physical consequence (character-acting)",
         "4. Macro/3D planetary or systemic scale escalation (spatial-3d)",
         "5. Surprising twist, aftermath collage & final takeaway"
+      ]
+    },
+    "documentary-film": {
+      "name": "Documentary Film & Archive",
+      "best_for": "Mini-documentaries, historical mysteries, investigative essays, true stories, archival timelines & Ken Burns explainers",
+      "opener_style": "collage-25d",
+      "stage_world": "cinema-archive",
+      "character_look": "aria",
+      "default_palette": "cinema-archive",
+      "style_arc": ["collage-25d", "editorial-motion", "character-acting", "sketch-notebook", "spatial-3d", "editorial-motion"],
+      "transition_signature": ["paper_tear", "shutter_split", "iris_wipe", "zoom_through", "flash_cut"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"],
+      "story_beats": [
+        "1. Cold-open archival hook (collage-25d): date/place stamp, primary artifact or mystery photo under slow Ken Burns push-in",
+        "2. Timeline & verified context (editorial-motion): establish era, key numbers, and documentary lower-third proof",
+        "3. Human perspective (character-acting): ground stakes via witness or researcher silhouette in cinema-archive projector light",
+        "4. Investigative mechanism (sketch-notebook): trace clues, motives, or cause-and-effect on an archival notebook diagram",
+        "5. Scale reconstruction & aftermath (spatial-3d -> editorial-motion): reveal 3D structure/system, then close with a lingering epilogue"
       ]
     }
   }

@@ -376,6 +376,182 @@ export function drawStorybookStage(ctx, w, h, tSec, opts = {}) {
   };
 }
 
+/** Archival documentary film stage — darkroom slate, projector beam, letterbox marks & optional date stamp. */
+export function drawDocumentaryStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    bgTop = '#0c0e12',
+    bgBot = '#151922',
+    floorColor = '#090b0f',
+    accent = '#e2a84b',
+    secondary = '#5ba4cf',
+    horizonY = h * 0.68,
+    dateTag = '',
+    letterbox = true,
+  } = opts;
+
+  ctx.save();
+  const bg = ctx.createLinearGradient(0, 0, 0, horizonY);
+  bg.addColorStop(0, bgTop);
+  bg.addColorStop(1, bgBot);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, horizonY);
+
+  // Subtle moving archival timeline ticks along horizon
+  const tickStep = 72;
+  const tickShift = (tSec * 8) % tickStep;
+  ctx.strokeStyle = colorWithAlpha(secondary, 0.14);
+  ctx.lineWidth = 1.5;
+  for (let x = -tickStep; x < w + tickStep; x += tickStep) {
+    const tx = x + tickShift;
+    ctx.beginPath();
+    ctx.moveTo(tx, horizonY - 22);
+    ctx.lineTo(tx, horizonY - 6);
+    ctx.stroke();
+  }
+
+  // Soft projector beam sweeping gently from off-frame upper-left aperture
+  const beamSway = Math.sin(tSec * 0.65) * 28;
+  const srcX = w * 0.10;
+  const srcY = -40;
+  const beam = ctx.createLinearGradient(srcX, 0, w * 0.56 + beamSway, horizonY);
+  beam.addColorStop(0, colorWithAlpha(accent, 0.22));
+  beam.addColorStop(0.55, colorWithAlpha(accent, 0.07));
+  beam.addColorStop(1, colorWithAlpha(accent, 0));
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(srcX - 45, srcY);
+  ctx.lineTo(srcX + 55, srcY);
+  ctx.lineTo(w * 0.80 + beamSway, horizonY);
+  ctx.lineTo(w * 0.22 + beamSway, horizonY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Floor plane
+  ctx.fillStyle = floorColor;
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+  ctx.strokeStyle = colorWithAlpha(accent, 0.18);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(w, horizonY);
+  ctx.stroke();
+
+  // Subtle cinema letterbox bars & corner registration marks
+  const barH = letterbox ? Math.round(h * 0.036) : 0;
+  if (barH > 0) {
+    ctx.fillStyle = '#050608';
+    ctx.fillRect(0, 0, w, barH);
+    ctx.fillRect(0, h - barH, w, barH);
+  }
+
+  const mPadX = Math.round(w * 0.045);
+  const mPadY = barH + 22;
+  const mLen = 22;
+  ctx.strokeStyle = 'rgba(243, 234, 216, 0.26)';
+  ctx.lineWidth = 2;
+  for (const [cx, cy, dx, dy] of [
+    [mPadX, mPadY, 1, 1],
+    [w - mPadX, mPadY, -1, 1],
+    [mPadX, h - mPadY, 1, -1],
+    [w - mPadX, h - mPadY, -1, -1],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * mLen);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * mLen, cy);
+    ctx.stroke();
+  }
+
+  if (dateTag) {
+    const label = String(dateTag).toUpperCase();
+    const isPortrait = h > w;
+    ctx.font = '700 18px "JetBrains Mono", "Courier New", monospace';
+    const tw = ctx.measureText(label).width;
+    const tagX = isPortrait ? 72 : mPadX + 18;
+    const tagY = isPortrait ? 156 : barH + 34;
+    drawRoundedBox(ctx, tagX, tagY, tw + 26, 32, 4, {
+      fill: 'rgba(12, 14, 18, 0.78)',
+      stroke: colorWithAlpha(accent, 0.65),
+      lineWidth: 1.5,
+    });
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, tagX + 13, tagY + 16);
+  }
+
+  ctx.restore();
+  return {
+    horizonY,
+    projectorLight: { x: w * 0.44, y: h * 0.36, r: Math.max(w, h) * 0.56, color: accent, glowAlpha: 0.16 },
+  };
+}
+
+/** Animated documentary lower-third nameplate / context callout (safe-zone aware). */
+export function drawDocumentaryLowerThird(ctx, w, h, title, subtitle = '', progress = 1, opts = {}) {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.02 || !title) return;
+
+  const isPortrait = h > w;
+  const {
+    x = isPortrait ? 72 : 96,
+    y = isPortrait ? h - 430 : h - 230,
+    accent = '#e2a84b',
+    bg = 'rgba(12, 14, 18, 0.86)',
+    titleColor = '#f3ead8',
+    subtitleColor = 'rgba(243, 234, 216, 0.78)',
+  } = opts;
+
+  const barE = EASING.entranceSharp(clamp(p / 0.4));
+  const cardE = EASING.entranceSharp(clamp((p - 0.12) / 0.55));
+  const textE = EASING.settleSoft(clamp((p - 0.28) / 0.5));
+
+  ctx.save();
+  const titleFont = isPortrait ? '700 34px Georgia, "Times New Roman", serif' : '700 38px Georgia, "Times New Roman", serif';
+  const subFont = isPortrait ? '600 20px Inter, system-ui, sans-serif' : '600 22px Inter, system-ui, sans-serif';
+
+  ctx.font = titleFont;
+  const titleW = ctx.measureText(title).width;
+  ctx.font = subFont;
+  const subW = subtitle ? ctx.measureText(subtitle).width : 0;
+
+  const maxCardW = w - x - (isPortrait ? 140 : 120);
+  const cardW = Math.min(maxCardW, Math.max(280, Math.max(titleW, subW) + 54));
+  const cardH = subtitle ? 96 : 64;
+
+  ctx.fillStyle = accent;
+  ctx.fillRect(x, y, 6, cardH * barE);
+
+  if (cardE > 0.01) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 6, y, (cardW - 6) * cardE, cardH);
+    ctx.clip();
+
+    ctx.fillStyle = bg;
+    ctx.fillRect(x + 6, y, cardW - 6, cardH);
+    ctx.strokeStyle = colorWithAlpha(accent, 0.32);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 6, y, cardW - 6, cardH);
+
+    ctx.globalAlpha = textE;
+    const textShift = lerp(18, 0, textE);
+    ctx.fillStyle = titleColor;
+    ctx.font = titleFont;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, x + 26 - textShift, y + (subtitle ? 34 : cardH * 0.5));
+
+    if (subtitle) {
+      ctx.fillStyle = subtitleColor;
+      ctx.font = subFont;
+      ctx.fillText(subtitle, x + 26 - textShift, y + 68);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /** Draw grounded desk/table with real legs and floor shadow. */
 export function drawDeskProp(ctx, x, y, w, h, floorY, opts = {}) {
   const { top = '#4b3b34', leg = '#2c2320', rim = '#ffd6a5' } = opts;
