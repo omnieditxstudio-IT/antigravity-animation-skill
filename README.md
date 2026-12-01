@@ -64,11 +64,29 @@ npx skills add omnieditxstudio-IT/antigravity-animation-skill -y
 
 ---
 
+## Video Templates & Auto-Variety History DB
+
+Every completed render is cached in a local SQLite database (`~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py)). When starting a new video, the skill temporarily puts recent templates, openers, palettes, and lead transitions on a soft cooldown (`cooldown_window = 2`) so consecutive videos stay visually distinct instead of reusing one template.
+
+| Template ID | Opener Style | Best For |
+| :--- | :--- | :--- |
+| `character-story` | `character-acting` | Personal hooks, psychology, habits, comedy & callbacks |
+| `editorial-explainer` | `collage-25d` | History, business breakdowns, viral essays & comparisons |
+| `blueprint-breakdown` | `sketch-notebook` | Science, engineering, mechanisms & AI/code explainers |
+| `kinetic-3d-hook` | `spatial-3d` | High-retention curiosity hooks & architecture/scale reveals |
+
+---
+
 ## How It's Used
 
-### 1. Create a New Project
+### 1. Pick or Auto-Rotate a Template
 ```bash
-python skills/kinetic-story-director/scripts/init_project.py my-video
+# Optional: see available templates or what is fresh vs on temporary cooldown
+python skills/kinetic-story-director/scripts/init_project.py --list-templates
+python skills/kinetic-story-director/scripts/history_db.py suggest
+
+# Scaffold with automatic variety rotation (or pass --template editorial-explainer)
+python skills/kinetic-story-director/scripts/init_project.py my-video --template auto --ratio 9:16
 ```
 Edit `my-video/beats.json` (script + beat styles) and `my-video/scenes.js` (per-beat visuals using `/engine/core/*`).
 

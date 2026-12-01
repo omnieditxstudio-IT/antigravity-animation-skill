@@ -1,19 +1,61 @@
 #!/usr/bin/env python3
-"""Scaffold a new multi-style animated explainer project from the starter template."""
+"""
+Scaffold a new multi-style animated explainer project from a curated template,
+automatically picking non-recent templates and palettes via history_db (`--template auto`).
+"""
 
 import argparse
+import json
 import shutil
+import sys
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = SKILL_ROOT / "templates" / "starter-project"
+SCRIPTS_DIR = Path(__file__).resolve().parent
+
+sys.path.insert(0, str(SCRIPTS_DIR))
+import history_db  # noqa: E402
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Initialize a new multi-style animation project.")
-    parser.add_argument("target_dir", help="Destination project directory path")
+    parser.add_argument("target_dir", nargs="?", help="Destination project directory path")
+    parser.add_argument("--template", default="auto", help="Template ID or 'auto' to pick a fresh non-recent template")
+    parser.add_argument("--palette", help="Optional palette ID override from catalog.json")
+    parser.add_argument("--ratio", choices=["9:16", "16:9"], default="9:16", help="Native aspect ratio")
+    parser.add_argument("--db", help="Optional custom SQLite history DB path")
+    parser.add_argument("--list-templates", action="store_true", help="Print available video templates and exit")
     parser.add_argument("--force", action="store_true", help="Overwrite existing files if target exists")
     args = parser.parse_args()
+
+    catalog = history_db.load_catalog()
+    templates = catalog["templates"]
+    palettes = catalog["palettes"]
+
+    if args.list_templates:
+        for tid, cfg in templates.items():
+            print(f"{tid:20s} | opener={cfg['opener_style']:17s} | palette={cfg['default_palette']:16s} | {cfg['best_for']}")
+        return
+
+    if not args.target_dir:
+        raise SystemExit("Provide target_dir or pass --list-templates.")
+
+    db_path = Path(args.db).resolve() if args.db else None
+    suggestion = history_db.suggest_variety(db_path=db_path)
+
+    if args.template == "auto":
+        tpl_id = suggestion["recommended_template"]
+    elif args.template in templates:
+        tpl_id = args.template
+    else:
+        raise SystemExit(f"Unknown template '{args.template}'. Valid options: {sorted(templates.keys())} or 'auto'.")
+
+    tpl = templates[tpl_id]
+    pal_id = args.palette if args.palette in palettes else (
+        suggestion["recommended_palette"] if args.template == "auto" else tpl["default_palette"]
+    )
+    palette = palettes[pal_id]
 
     target = Path(args.target_dir).resolve()
     if target.exists() and any(target.iterdir()) and not args.force:
@@ -27,9 +69,40 @@ def main() -> None:
         else:
             shutil.copy2(item, dest)
 
+    # Apply chosen template arc, palette, ratio, and character look cleanly
+    beats_path = target / "beats.json"
+    beats_cfg = json.loads(beats_path.read_text(encoding="utf-8"))
+    beats_cfg["aspect_ratio"] = args.ratio
+    beats_cfg["template_id"] = tpl_id
+    beats_cfg["palette_id"] = pal_id
+    beats_cfg["palette"] = palette
+
+    arc = tpl["style_arc"]
+    trans_sig = tpl["transition_signature"]
+    cam_sig = tpl["camera_signature"]
+    shots = ["medium", "macro_insert", "close_up", "wide"]
+    for i, b in enumerate(beats_cfg.get("beats", [])):
+        b["style"] = arc[i % len(arc)]
+        b["shot_size"] = shots[i % len(shots)]
+        b["camera"] = {"move": cam_sig[i % len(cam_sig)], "zoom_start": 1.04, "zoom_end": 1.12}
+        if i == 0:
+            b["transition"] = {"kind": "cut"}
+        else:
+            b["transition"] = {"kind": trans_sig[(i - 1) % len(trans_sig)], "duration_frames": 9}
+
+    beats_path.write_text(json.dumps(beats_cfg, indent=2), encoding="utf-8")
+
+    scenes_path = target / "scenes.js"
+    scenes_txt = scenes_path.read_text(encoding="utf-8")
+    scenes_path.write_text(
+        scenes_txt.replace("CHARACTER_LOOKS.aria", f"CHARACTER_LOOKS.{tpl['character_look']}"),
+        encoding="utf-8",
+    )
+
     (target / "assets").mkdir(exist_ok=True)
     (target / "out").mkdir(exist_ok=True)
     print(f"Initialized project at: {target}")
+    print(f"[init_project] Template: {tpl_id} ({tpl['name']}) | Palette: {pal_id} | Ratio: {args.ratio}")
 
 
 if __name__ == "__main__":

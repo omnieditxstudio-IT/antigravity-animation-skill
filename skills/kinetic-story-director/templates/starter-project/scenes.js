@@ -9,6 +9,7 @@ import { ACTED_POSES, CHARACTER_LOOKS, computeRigGeometry, drawCharacter, faceAt
 import {
   drawAnimatedSplineChart,
   drawBox3D,
+  drawCollageBackdrop,
   drawEditorialBackdrop,
   drawHighlightedHeadline,
   drawNotebookBackdrop,
@@ -16,6 +17,7 @@ import {
   drawRoomStage,
   drawRoughArrow,
   drawSketchNode,
+  drawTornPaperCard,
 } from '/engine/core/styles.js';
 
 export function renderBeat(sc) {
@@ -69,6 +71,18 @@ export function renderBeat(sc) {
       highlightWord: 'GLANCE',
       highlightColor: palette.accent1 || '#fbbf24',
     });
+  } else if (beat.style === 'collage-25d') {
+    drawCollageBackdrop(ctx, w, h, { bg: palette.bgDark || '#1b1917', halftoneAlpha: 0.12 });
+    const pop = spring(clamp(localT / 0.55) * 0.7, SPRING_PRESETS.snappy);
+    ctx.translate(w * 0.5, h * 0.44);
+    ctx.scale(lerp(0.8, 1, pop), lerp(0.8, 1, pop));
+    ctx.translate(-w * 0.5, -h * 0.44);
+    drawTornPaperCard(ctx, w * 0.14, h * 0.30, w * 0.72, h * 0.24, { fill: palette.bgLight || '#f5efe2', rotDeg: -3, seed: 44, tape: true });
+    ctx.fillStyle = palette.ink || '#161822';
+    ctx.font = '900 46px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(beat.id + ' · COLLAGE', w * 0.5, h * 0.42);
   } else if (beat.style === 'spatial-3d') {
     drawEditorialBackdrop(ctx, w, h, globalT, { bg: '#090d1a', accent: '#a78bfa' });
     const cam3d = { x: 0, y: -30, z: -560, yawDeg: -22 + Math.sin(localT * 0.9) * 8, pitchDeg: 18 };

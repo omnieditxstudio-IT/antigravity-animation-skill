@@ -10,6 +10,7 @@ Automated self-tests for the multi-style anti-robotic animation suite:
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,7 @@ SCRIPTS_DIR = REPO_ROOT / "skills" / "kinetic-story-director" / "scripts"
 ENGINE_CORE = REPO_ROOT / "skills" / "kinetic-story-director" / "engine" / "core"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
+import history_db  # noqa: E402
 import plan_and_audit  # noqa: E402
 import sfx_studio  # noqa: E402
 import voice_sync  # noqa: E402
@@ -143,6 +145,80 @@ class PipelineTests(unittest.TestCase):
         """
         res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
         self.assertIn("JS_ENGINE_OK", res.stdout)
+
+    def test_history_db_temporary_cooldown_rotates_and_expires(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            db = tmp / "test_history.db"
+            proj1 = tmp / "vid1"
+            proj1.mkdir()
+            (proj1 / "beats.json").write_text(json.dumps({
+                "slug": "vid1",
+                "title": "Vid 1",
+                "aspect_ratio": "9:16",
+                "template_id": "character-story",
+                "palette_id": "midnight-amber",
+                "beats": [
+                    {"id": "B1", "style": "character-acting", "camera": {"move": "push_in"}},
+                    {"id": "B2", "style": "collage-25d", "transition": {"kind": "paper_tear"}, "camera": {"move": "pan_right"}},
+                ],
+            }), encoding="utf-8")
+            history_db.record_video(proj1, db_path=db)
+
+            # Immediately after vid1, character-story & midnight-amber & paper_tear are cooled down
+            sug1 = history_db.suggest_variety(cooldown_window=2, db_path=db)
+            self.assertNotEqual(sug1["recommended_template"], "character-story")
+            self.assertNotEqual(sug1["recommended_palette"], "midnight-amber")
+            self.assertNotEqual(sug1["priority_transitions"][0], "paper_tear")
+
+            # Push 2 newer different videos so vid1 ages out of window=2 (temporary skip, not permanent!)
+            for idx, (tpl, pal, opener) in enumerate([
+                ("editorial-explainer", "cobalt-tangerine", "collage-25d"),
+                ("blueprint-breakdown", "forest-coral", "sketch-notebook"),
+            ], start=2):
+                p = tmp / f"vid{idx}"
+                p.mkdir()
+                (p / "beats.json").write_text(json.dumps({
+                    "slug": f"vid{idx}",
+                    "title": f"Vid {idx}",
+                    "aspect_ratio": "9:16",
+                    "template_id": tpl,
+                    "palette_id": pal,
+                    "beats": [{"id": "B1", "style": opener, "camera": {"move": "push_in"}}],
+                }), encoding="utf-8")
+                history_db.record_video(p, db_path=db)
+
+            sug_after = history_db.suggest_variety(cooldown_window=2, db_path=db)
+            self.assertNotIn("character-story", sug_after["temporarily_skipped"]["templates"])
+
+            # Repetition check flags immediate clone of last video
+            rep_warns = history_db.check_project_repetition({
+                "template_id": "blueprint-breakdown",
+                "palette_id": "forest-coral",
+                "beats": [{"id": "B1", "style": "sketch-notebook"}],
+            }, cooldown_window=2, db_path=db)
+            self.assertGreaterEqual(len(rep_warns), 2)
+
+    def test_init_project_with_template_and_auto_variety(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            db = tmp / "hist.db"
+            p1 = tmp / "proj_a"
+            p2 = tmp / "proj_b"
+            init_py = SCRIPTS_DIR / "init_project.py"
+
+            subprocess.run([sys.executable, str(init_py), str(p1), "--template", "character-story", "--ratio", "16:9", "--db", str(db)], check=True)
+            b1 = json.loads((p1 / "beats.json").read_text(encoding="utf-8"))
+            self.assertEqual(b1["aspect_ratio"], "16:9")
+            self.assertEqual(b1["template_id"], "character-story")
+            self.assertEqual(b1["beats"][0]["style"], "character-acting")
+
+            history_db.record_video(p1, db_path=db)
+            subprocess.run([sys.executable, str(init_py), str(p2), "--template", "auto", "--ratio", "9:16", "--db", str(db)], check=True)
+            b2 = json.loads((p2 / "beats.json").read_text(encoding="utf-8"))
+            self.assertNotEqual(b2["template_id"], "character-story")
+            self.assertNotEqual(b2["palette_id"], b1["palette_id"])
+            self.assertNotEqual(b2["beats"][0]["style"], b1["beats"][0]["style"])
 
 
 if __name__ == "__main__":

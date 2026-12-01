@@ -12,6 +12,9 @@ import wave
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import history_db  # noqa: E402
+
 VALID_STYLES = {
     "character-acting",
     "editorial-motion",
@@ -102,6 +105,8 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
     return {
         "title": beats_cfg.get("title", "Untitled Explainer"),
         "slug": beats_cfg.get("slug", "explainer"),
+        "template_id": beats_cfg.get("template_id", "custom"),
+        "palette_id": beats_cfg.get("palette_id", "custom"),
         "aspect_ratio": ratio,
         "width": width,
         "height": height,
@@ -197,6 +202,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build timeline.json and run anti-robotic multi-style audit.")
     parser.add_argument("project_dir", help="Project directory")
     parser.add_argument("--force", action="store_true", help="Write timeline even if audit flags warnings/errors")
+    parser.add_argument("--strict-variety", action="store_true", help="Fail if plan repeats previous video template/opener/palette")
+    parser.add_argument("--no-history", action="store_true", help="Skip checking the local history DB cooldown")
+    parser.add_argument("--db", help="Optional custom SQLite history DB path")
     args = parser.parse_args()
 
     project_dir = Path(args.project_dir).resolve()
@@ -208,6 +216,10 @@ def main() -> None:
 
     timeline = build_timeline(beats_cfg, words, audio_dur)
     errors = audit_timeline(timeline)
+    db_path = Path(args.db).resolve() if args.db else None
+    variety_warnings = [] if args.no_history else history_db.check_project_repetition(timeline, db_path=db_path)
+    if args.strict_variety:
+        errors.extend(variety_warnings)
 
     out_dir = project_dir / "out"
     out_dir.mkdir(exist_ok=True)
@@ -217,8 +229,14 @@ def main() -> None:
         "beat_count": len(timeline["beats"]),
         "duration_sec": timeline["duration_sec"],
         "errors": errors,
+        "variety_warnings": variety_warnings,
     }
     (out_dir / "audit_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    if variety_warnings:
+        print("[variety_cooldown] Notes vs recent cached videos:")
+        for w in variety_warnings:
+            print(f"  * {w}")
 
     if errors and not args.force:
         print("[audit] FAILED anti-robotic / multi-style check:")

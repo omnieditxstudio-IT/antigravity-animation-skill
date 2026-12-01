@@ -11,6 +11,7 @@ import json
 import re
 import socketserver
 import subprocess
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -21,6 +22,9 @@ from playwright.sync_api import sync_playwright
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 ENGINE_DIR = SKILL_ROOT / "engine"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import history_db  # noqa: E402
 
 
 class DualRootHandler(http.server.SimpleHTTPRequestHandler):
@@ -235,6 +239,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Preview, storyboard, motion-grid, or render MP4.")
     parser.add_argument("project_dir", help="Project directory containing timeline.json and scenes.js")
     parser.add_argument("--mode", choices=["serve", "stills", "motion-grid", "render"], default="stills")
+    parser.add_argument("--no-history", action="store_true", help="Do not record completed render into history DB")
+    parser.add_argument("--db", help="Optional custom SQLite history DB path")
     args = parser.parse_args()
 
     project_dir = Path(args.project_dir).resolve()
@@ -268,6 +274,11 @@ def main() -> None:
                 run_stills(page, timeline, out_dir)
                 run_motion_grid(page, timeline, out_dir)
                 run_full_render(page, project_dir, timeline, out_dir)
+                qa_path = out_dir / "render_qa.json"
+                if not args.no_history and qa_path.is_file() and json.loads(qa_path.read_text(encoding="utf-8")).get("passed"):
+                    db_path = Path(args.db).resolve() if args.db else None
+                    rec = history_db.record_video(project_dir, db_path=db_path)
+                    print(f"[history_db] Cached video #{rec['id']} ({rec['template_id']} / opener={rec['opener_style']}) for future variety.")
 
             browser.close()
     finally:
