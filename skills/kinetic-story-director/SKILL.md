@@ -31,11 +31,11 @@ All scripts live in `scripts/` inside this skill directory (`<SKILL_DIR>/scripts
 ### 0. Intake Gate (Aspect Ratio, Template & Variety History)
 When invoked with a topic, script, or voiceover file:
 1. **Aspect Ratio (Ask Once):** If the user has not already specified **`9:16`** (1080x1920 Shorts/Reels/TikTok) or **`16:9`** (1920x1080 YouTube), ask once upfront before storyboarding or scaffolding, then continue per the user's intent without re-asking during revisions.
-2. **Video Template & History Variety Check:** Run `history_db.py suggest` to see which templates, opener styles, palettes, and lead transitions are on temporary cooldown from recent videos:
+2. **Analyze Old Visual Plans & Pick Template:** Run `history_db.py analyze` BEFORE storyboarding beats to inspect cached old visual plans (worlds, light/dark polarity, opener styles, shot sizes, transitions, and visual motifs) and get a `replan_blueprint`:
    ```bash
-   python "<SKILL_DIR>/scripts/history_db.py" suggest
+   python "<SKILL_DIR>/scripts/history_db.py" analyze
    ```
-   Offer/apply one of the 5 built-in templates (`character-story`, `stick-figure-acting`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
+   Review `old_plans`, `avoid_from_recent` (especially recent worlds, palettes, and overused `motifs`), and `replan_blueprint`. Offer/apply one of the 5 built-in templates (`character-story`, `stick-figure-acting`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
 3. **Preserve Supplied Voiceover:** If a user-supplied `.mp3`/`.wav` voiceover exists in the project folder, align it with `--input-audio "<file>"` rather than regenerating narration.
 
 ### 1. Scaffold Project
@@ -45,9 +45,10 @@ python "<SKILL_DIR>/scripts/init_project.py" "<project_dir>" --template auto --r
 Use `--list-templates` to inspect all templates in [templates/catalog.json](templates/catalog.json). Note that `render_video.py --mode render` automatically caches finished renders into the local SQLite history DB (`~/.kinetic-studio/history.db`) so consecutive videos stay visually fresh.
 
 ### 2. Retention Script & Multi-Style Beat Plan (`beats.json`)
-Write `beats.json` using curiosity-loop pacing and **dynamic multi-style switching**:
-- **Hook (`B1`):** `<= 3.0s`, opens a visual + narrative tension gap immediately.
+Write `beats.json` using curiosity-loop pacing and **dynamic multi-style switching**, explicitly diverging from the analyzed `old_plans`:
+- **Hook (`B1`):** `<= 3.0s`, opens a visual + narrative tension gap immediately, using a fresh `stage_world`, `palette_id`, `polarity`, `opening_style`, and opener `shot_size` per `replan_blueprint`.
 - **Style diversity:** Use **at least 3 distinct styles** (`character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, `spatial-3d`) across any video `>= 12s`. Never repeat the same style on consecutive beats unless changing shot scale drastically with `allow_same_style_reason`.
+- **Fresh visual metaphors:** Check `avoid_from_recent.motifs` from `history_db.py analyze` and choose distinct `visual_metaphor` concepts instead of reusing recent setups (e.g., rotate away from recent desk/phone/room metaphors).
 - **Comprehension first:** Every beat declares `comprehension_goal`, `visual_metaphor`, `shot_size`, `camera`, `transition`, and `sub_events` (visual state changes at least every `<= 2.2s`).
 - Share the script & beat plan with the user before spending ElevenLabs credits if they are in the loop.
 
@@ -57,11 +58,11 @@ python "<SKILL_DIR>/scripts/voice_sync.py" "<project_dir>"
 ```
 Requires `ELEVENLABS_API_KEY` (env or `.env`). Outputs `voice.wav` (dead air trimmed cleanly) and exact `words.json`. For offline/credit-free prototype testing, pass `--fallback-tts`.
 
-### 4. Timeline Lock & Anti-Robotic Audit Gate
+### 4. Timeline Lock, Novelty & Anti-Robotic Audit Gate
 ```bash
-python "<SKILL_DIR>/scripts/plan_and_audit.py" "<project_dir>"
+python "<SKILL_DIR>/scripts/plan_and_audit.py" "<project_dir>" --auto-replan
 ```
-Anchors every beat cut **2 frames before its cue word** and rejects single-style, static, or repetitive camera plans. Fix every reported violation before writing scene animations.
+Anchors every beat cut **2 frames before its cue word**, analyzes cached old visual plans in `history.db` (`novelty_score` + `replan_suggestions`), optionally replans repeated template/world/palette/opener/transition choices (`--auto-replan` or `--strict-variety`), and rejects single-style, static, or repetitive camera plans before writing scene animations.
 
 ### 5. Author Multi-Style `scenes.js` & Sound Mix
 Write `<project_dir>/scenes.js` importing shared deterministic primitives from `/engine/core/`:

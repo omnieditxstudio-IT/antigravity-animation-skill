@@ -8,6 +8,7 @@ Automated self-tests for the multi-style anti-robotic animation suite:
 """
 
 import json
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -227,6 +228,144 @@ class PipelineTests(unittest.TestCase):
             self.assertNotEqual(b2["template_id"], "character-story")
             self.assertNotEqual(b2["palette_id"], b1["palette_id"])
             self.assertNotEqual(b2["beats"][0]["style"], b1["beats"][0]["style"])
+
+    def test_history_db_legacy_migration_and_plan_analysis(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            legacy_db = tmp / "legacy.db"
+            conn = sqlite3.connect(legacy_db)
+            conn.execute("""
+                CREATE TABLE video_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    slug TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    aspect_ratio TEXT NOT NULL,
+                    template_id TEXT,
+                    palette_id TEXT,
+                    opener_style TEXT,
+                    styles_json TEXT NOT NULL,
+                    transitions_json TEXT NOT NULL,
+                    cameras_json TEXT NOT NULL,
+                    duration_sec REAL NOT NULL,
+                    qa_passed INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
+            conn.execute(
+                """
+                INSERT INTO video_history (
+                    slug, title, aspect_ratio, template_id, palette_id, opener_style,
+                    styles_json, transitions_json, cameras_json, duration_sec, qa_passed, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "old_vid", "Old Vid", "9:16", "character-story", "midnight-amber", "character-acting",
+                    json.dumps(["character-acting", "sketch-notebook", "collage-25d"]),
+                    json.dumps(["paper_tear", "whip_pan"]),
+                    json.dumps(["push_in", "pan_right"]),
+                    30.0, 1, "2026-01-01T00:00:00+00:00",
+                ),
+            )
+            conn.commit()
+            conn.close()
+
+            with history_db.open_db(legacy_db) as migrated:
+                cols = {r[1] for r in migrated.execute("PRAGMA table_info(video_history)").fetchall()}
+            self.assertIn("visual_plan_json", cols)
+
+            # Record a full plan with stage_world, shot_size, and visual_metaphor motifs
+            full_db = tmp / "full.db"
+            old_proj = tmp / "old_proj"
+            old_proj.mkdir()
+            (old_proj / "beats.json").write_text(json.dumps({
+                "slug": "old_proj",
+                "title": "Old Proj",
+                "aspect_ratio": "9:16",
+                "template_id": "character-story",
+                "palette_id": "midnight-amber",
+                "stage_world": "dusk-room",
+                "beats": [
+                    {
+                        "id": "B1",
+                        "style": "character-acting",
+                        "stage_world": "dusk-room",
+                        "shot_size": "medium",
+                        "visual_metaphor": "character scrolling smartphone at bedroom desk lamp",
+                        "camera": {"move": "push_in"},
+                    },
+                    {
+                        "id": "B2",
+                        "style": "sketch-notebook",
+                        "transition": {"kind": "paper_tear"},
+                        "camera": {"move": "pan_right"},
+                    },
+                ],
+            }), encoding="utf-8")
+            history_db.record_video(old_proj, db_path=full_db)
+
+            clone_plan = json.loads((old_proj / "beats.json").read_text(encoding="utf-8"))
+            clone_analysis = history_db.analyze_visual_plans(clone_plan, cooldown_window=2, db_path=full_db)
+            self.assertEqual(clone_analysis["history_analyzed"], 1)
+            self.assertLess(clone_analysis["novelty_score"], 40)
+            actions_text = "\n".join(clone_analysis["replan_actions"])
+            self.assertIn("Opener style", actions_text)
+            self.assertIn("Opening stage world", actions_text)
+            self.assertIn("Visual metaphors overlap", actions_text)
+
+            fresh_plan = {
+                "template_id": "blueprint-breakdown",
+                "palette_id": "forest-coral",
+                "stage_world": "blueprint-grid",
+                "beats": [
+                    {
+                        "id": "B1",
+                        "style": "sketch-notebook",
+                        "stage_world": "blueprint-grid",
+                        "shot_size": "wide",
+                        "visual_metaphor": "circuit diagram and turbine gear schematic",
+                    },
+                    {"id": "B2", "style": "spatial-3d", "transition": {"kind": "iris_wipe"}},
+                ],
+            }
+            fresh_analysis = history_db.analyze_visual_plans(fresh_plan, cooldown_window=2, db_path=full_db)
+            self.assertEqual(fresh_analysis["novelty_score"], 100)
+            self.assertEqual(fresh_analysis["replan_actions"], [])
+
+    def test_replan_beats_config_and_plan_and_audit_auto_replan(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            db = tmp / "replan.db"
+            init_py = SCRIPTS_DIR / "init_project.py"
+            plan_py = SCRIPTS_DIR / "plan_and_audit.py"
+            p_old = tmp / "p_old"
+            p_clone = tmp / "p_clone"
+
+            subprocess.run([sys.executable, str(init_py), str(p_old), "--template", "character-story", "--ratio", "9:16", "--db", str(db)], check=True)
+            history_db.record_video(p_old, db_path=db)
+
+            subprocess.run([sys.executable, str(init_py), str(p_clone), "--template", "character-story", "--ratio", "9:16", "--db", str(db)], check=True)
+            before_cfg = json.loads((p_clone / "beats.json").read_text(encoding="utf-8"))
+            before_cfg["fallback_duration_sec"] = 10.0
+            (p_clone / "beats.json").write_text(json.dumps(before_cfg, indent=2), encoding="utf-8")
+            (p_clone / "words.json").write_text(json.dumps([
+                {"word": f"w{i}", "start": i * 2.3 + 0.1, "end": i * 2.3 + 1.8, "beat_id": b["id"]}
+                for i, b in enumerate(before_cfg["beats"])
+            ]), encoding="utf-8")
+
+            updated_cfg, post_analysis = history_db.replan_beats_config(before_cfg, db_path=db)
+            self.assertNotEqual(updated_cfg["template_id"], "character-story")
+            self.assertNotEqual(updated_cfg["palette_id"], before_cfg["palette_id"])
+            self.assertGreaterEqual(post_analysis["novelty_score"], 80)
+
+            subprocess.run([sys.executable, str(plan_py), str(p_clone), "--auto-replan", "--db", str(db)], check=True)
+            report = json.loads((p_clone / "out" / "audit_report.json").read_text(encoding="utf-8"))
+            after_cfg = json.loads((p_clone / "beats.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["passed"])
+            self.assertTrue(report["replanned"])
+            self.assertEqual(report["old_plans_analyzed"], 1)
+            self.assertGreaterEqual(report["novelty_score"], 80)
+            self.assertNotEqual(after_cfg["template_id"], "character-story")
+            self.assertNotEqual(after_cfg["beats"][0]["style"], "character-acting")
 
 
 if __name__ == "__main__":

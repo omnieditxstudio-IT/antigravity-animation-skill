@@ -107,6 +107,7 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
         "slug": beats_cfg.get("slug", "explainer"),
         "template_id": beats_cfg.get("template_id", "custom"),
         "palette_id": beats_cfg.get("palette_id", "custom"),
+        "stage_world": beats_cfg.get("stage_world", "custom"),
         "aspect_ratio": ratio,
         "width": width,
         "height": height,
@@ -203,6 +204,7 @@ def main() -> None:
     parser.add_argument("project_dir", help="Project directory")
     parser.add_argument("--force", action="store_true", help="Write timeline even if audit flags warnings/errors")
     parser.add_argument("--strict-variety", action="store_true", help="Fail if plan repeats previous video template/opener/palette")
+    parser.add_argument("--auto-replan", action="store_true", help="Analyze cached visual plans and automatically replan repeated choices")
     parser.add_argument("--no-history", action="store_true", help="Skip checking the local history DB cooldown")
     parser.add_argument("--db", help="Optional custom SQLite history DB path")
     args = parser.parse_args()
@@ -217,7 +219,17 @@ def main() -> None:
     timeline = build_timeline(beats_cfg, words, audio_dur)
     errors = audit_timeline(timeline)
     db_path = Path(args.db).resolve() if args.db else None
-    variety_warnings = [] if args.no_history else history_db.check_project_repetition(timeline, db_path=db_path)
+    analysis = None if args.no_history else history_db.analyze_visual_plans(timeline, db_path=db_path)
+    replanned = False
+    if args.auto_replan and analysis and analysis["replan_actions"]:
+        beats_cfg, _ = history_db.replan_beats_config(beats_cfg, db_path=db_path)
+        (project_dir / "beats.json").write_text(json.dumps(beats_cfg, indent=2), encoding="utf-8")
+        timeline = build_timeline(beats_cfg, words, audio_dur)
+        errors = audit_timeline(timeline)
+        analysis = history_db.analyze_visual_plans(timeline, db_path=db_path)
+        replanned = True
+
+    variety_warnings = analysis["replan_actions"] if analysis else []
     if args.strict_variety:
         errors.extend(variety_warnings)
 
@@ -228,10 +240,18 @@ def main() -> None:
         "styles_used": sorted({b.get("style") for b in timeline["beats"]}),
         "beat_count": len(timeline["beats"]),
         "duration_sec": timeline["duration_sec"],
+        "old_plans_analyzed": analysis["history_analyzed"] if analysis else 0,
+        "novelty_score": analysis["novelty_score"] if analysis else 100,
+        "replanned": replanned,
         "errors": errors,
         "variety_warnings": variety_warnings,
+        "replan_suggestions": variety_warnings,
     }
     (out_dir / "audit_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    if analysis and analysis["history_analyzed"]:
+        tag = "[auto_replan]" if replanned else "[plan_analysis]"
+        print(f"{tag} Analyzed {analysis['history_analyzed']} old plan(s) -> novelty={analysis['novelty_score']}/100")
 
     if variety_warnings:
         print("[variety_cooldown] Notes vs recent cached videos:")

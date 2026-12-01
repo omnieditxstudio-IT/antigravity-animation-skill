@@ -83,7 +83,7 @@ npx skills add omnieditxstudio-IT/antigravity-animation-skill -y
 
 ## Video Templates & Auto-Variety History DB
 
-Every completed render is cached in a local SQLite database (`~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py)). When starting a new video, the skill temporarily puts recent templates, openers, palettes, and lead transitions on a soft cooldown (`cooldown_window = 2`) so consecutive videos stay visually distinct instead of reusing one template.
+Every completed render is cached in a local SQLite database (`~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py)). Before planning a new video, the pipeline analyzes recent visual plans (worlds, light/dark polarity, openers, transitions, and motifs), scores novelty, and rotates off recent choices on a soft cooldown (`cooldown_window = 2`) so consecutive videos feel genuinely unique.
 
 | Template ID | Opener Style | Best For |
 | :--- | :--- | :--- |
@@ -97,11 +97,11 @@ Every completed render is cached in a local SQLite database (`~/.kinetic-studio/
 
 ## How It's Used
 
-### 1. Pick or Auto-Rotate a Template
+### 1. Analyze Old Plans & Pick a Template
 ```bash
-# Optional: list all 5 templates or check what is fresh vs on temporary cooldown
+# Inspect cached old visual plans + fresh replan blueprint (or list all 5 templates)
+python skills/kinetic-story-director/scripts/history_db.py analyze
 python skills/kinetic-story-director/scripts/init_project.py --list-templates
-python skills/kinetic-story-director/scripts/history_db.py suggest
 
 # Scaffold with automatic variety rotation (or pass --template stick-figure-acting)
 python skills/kinetic-story-director/scripts/init_project.py my-video --template auto --ratio 9:16
@@ -120,9 +120,9 @@ python skills/kinetic-story-director/scripts/voice_sync.py my-video --input-audi
 # Option C: Zero-key local draft voice
 python skills/kinetic-story-director/scripts/voice_sync.py my-video --fallback-tts
 ```
-Lock cuts (`2` frames before cue words), audit multi-style diversity, and synthesize SFX:
+Lock cuts (`2` frames before cue words), verify novelty (`--auto-replan` rotates repeated worlds/styles automatically), and synthesize SFX:
 ```bash
-python skills/kinetic-story-director/scripts/plan_and_audit.py my-video
+python skills/kinetic-story-director/scripts/plan_and_audit.py my-video --auto-replan
 python skills/kinetic-story-director/scripts/sfx_studio.py my-video
 ```
 
