@@ -423,10 +423,16 @@ class PipelineTests(unittest.TestCase):
                     html = r.read().decode("utf-8")
                     self.assertEqual(r.status, 200)
                     self.assertIn("Kinetic Story", html)
+                    self.assertIn("ttsScriptSlot", html)
+                    self.assertIn("scriptSlot", html)
+
+                with urllib.request.urlopen(f"{base}/app.js") as r:
+                    self.assertIn("ttsScriptSlot", r.read().decode("utf-8"))
 
                 with urllib.request.urlopen(f"{base}/api/bootstrap") as r:
                     boot = json.loads(r.read().decode("utf-8"))
-                    self.assertIn("stick-figure-acting", boot["templates"])
+                    self.assertEqual(set(boot["templates"].keys()), set(history_db.load_catalog()["templates"].keys()))
+                    self.assertIn("documentary-film", boot["templates"])
                     self.assertEqual(len(boot["agents"]), 4)
                     self.assertIn("opencode", {a["id"] for a in boot["agents"]})
                     self.assertGreaterEqual(len(boot["output_dirs"]), 1)

@@ -60,6 +60,7 @@ const el = {
   ttsVoiceSelect: document.getElementById("ttsVoiceSelect"),
   refreshVoicesBtn: document.getElementById("refreshVoicesBtn"),
   ttsKeyStatus: document.getElementById("ttsKeyStatus"),
+  ttsScriptSlot: document.getElementById("ttsScriptSlot"),
   generateTtsBtn: document.getElementById("generateTtsBtn"),
   ttsPreviewWrap: document.getElementById("ttsPreviewWrap"),
   ttsAudioName: document.getElementById("ttsAudioName"),
@@ -71,6 +72,8 @@ const el = {
   outputDirSelect: document.getElementById("outputDirSelect"),
   browseDirBtn: document.getElementById("browseDirBtn"),
   outputDestCaption: document.getElementById("outputDestCaption"),
+  scriptSlot: document.getElementById("scriptSlot"),
+  scriptGroup: document.getElementById("scriptGroup"),
   scriptInput: document.getElementById("scriptInput"),
   scriptMeta: document.getElementById("scriptMeta"),
   guidanceInput: document.getElementById("guidanceInput"),
@@ -198,8 +201,11 @@ function setRightPane(pane) {
 
 function setVoiceMode(mode) {
   state.voiceMode = mode === "script" ? "script" : "file";
-  el.voiceFilePane.hidden = state.voiceMode !== "file";
-  el.voiceScriptPane.hidden = state.voiceMode !== "script";
+  const isScript = state.voiceMode === "script";
+  el.voiceFilePane.hidden = isScript;
+  el.voiceScriptPane.hidden = !isScript;
+  el.scriptSlot.hidden = isScript;
+  (isScript ? el.ttsScriptSlot : el.scriptSlot).appendChild(el.scriptGroup);
   el.voiceModeSeg.querySelectorAll(".seg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.voiceMode === state.voiceMode);
   });
@@ -260,7 +266,7 @@ function updateTtsStatusUI() {
     } else if (state.scriptUpload?.upload_id) {
       el.ttsKeyStatus.textContent = `${label} ready · Script/voice changed (click Generate or Start)`;
     } else {
-      el.ttsKeyStatus.textContent = `${label} API ready · Uses narration script below`;
+      el.ttsKeyStatus.textContent = `${label} API ready`;
     }
   } else {
     el.ttsKeyStatus.className = "tts-status warn";
@@ -1080,7 +1086,10 @@ async function init() {
   });
 
   el.voiceModeSeg.querySelectorAll(".seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => setVoiceMode(btn.dataset.voiceMode));
+    btn.addEventListener("click", () => {
+      setVoiceMode(btn.dataset.voiceMode);
+      if (btn.dataset.voiceMode === "script") el.scriptInput.focus();
+    });
   });
 
   el.ttsProviderSeg.querySelectorAll(".seg-btn").forEach((btn) => {

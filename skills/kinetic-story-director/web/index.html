@@ -86,6 +86,7 @@
                 <button type="button" class="btn-secondary icon-btn" id="refreshVoicesBtn" title="Refresh voices from ElevenLabs">↻</button>
               </div>
             </div>
+            <div id="ttsScriptSlot"></div>
             <div class="tts-action-row">
               <span class="tts-status" id="ttsKeyStatus">Checking API configuration…</span>
               <button type="button" class="btn-secondary dir-btn" id="generateTtsBtn">Generate Voiceover</button>
@@ -132,12 +133,14 @@
         </div>
 
         <!-- SCRIPT -->
-        <div class="field-group">
-          <div class="label-row">
-            <label for="scriptInput">Narration script <span class="req">*</span></label>
-            <span class="field-meta" id="scriptMeta">0 words · ~0s spoken</span>
+        <div id="scriptSlot">
+          <div class="field-group" id="scriptGroup">
+            <div class="label-row">
+              <label for="scriptInput">Narration script <span class="req">*</span></label>
+              <span class="field-meta" id="scriptMeta">0 words · ~0s spoken</span>
+            </div>
+            <textarea id="scriptInput" class="text-input" rows="4" placeholder="Paste the full spoken script here (or plan one in Studio Chat on the right)…"></textarea>
           </div>
-          <textarea id="scriptInput" class="text-input" rows="4" placeholder="Paste the full spoken script here (or plan one in Studio Chat on the right)…"></textarea>
         </div>
 
         <!-- AGENT GUIDANCE -->
