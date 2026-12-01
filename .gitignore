@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env
+.cache/
+temp/
+Projects/
+examples/*/out/
+examples/*/voice.wav
+examples/*/words.json
+examples/*/master_audio.wav
+examples/*/timeline.json
+.DS_Store
+Thumbs.db

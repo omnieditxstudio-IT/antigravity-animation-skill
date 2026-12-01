@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kinetic Multi-Style Studio</title>
+  <style>
+    :root {
+      --bg: #0b0e17;
+      --panel: #131826;
+      --border: #252e45;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    body.render-mode {
+      background: #000;
+    }
+    body.render-mode .hud,
+    body.render-mode .timeline-wrap {
+      display: none !important;
+    }
+    body.render-mode .stage-wrap {
+      padding: 0;
+    }
+    body.render-mode canvas {
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    .hud {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .hud strong { color: #fff; font-size: 14px; }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .spacer { flex: 1; }
+    button {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: #0284c7; border-color: #38bdf8; }
+    .stage-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+    canvas {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      background: #000;
+    }
+    .timeline-wrap {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px 14px;
+    }
+    .beats-bar {
+      display: flex;
+      height: 16px;
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 8px;
+      background: #0f172a;
+      gap: 2px;
+    }
+    .beat-seg {
+      height: 100%;
+      font-size: 10px;
+      line-height: 16px;
+      text-align: center;
+      color: #0b1020;
+      font-weight: 700;
+      overflow: hidden;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <strong id="title">Kinetic Studio</strong>
+    <span class="pill" id="style-pill">ready</span>
+    <span class="pill" id="time-pill">0.00s / f0</span>
+    <div class="spacer"></div>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <input type="checkbox" id="safe-toggle" /> Safe Zones
+    </label>
+    <button id="play-btn" class="primary">Play</button>
+    <button id="reset-btn">Reset</button>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="stage"></canvas>
+  </div>
+
+  <div class="timeline-wrap">
+    <div class="beats-bar" id="beats-bar"></div>
+    <input type="range" id="scrubber" min="0" max="100" value="0" />
+  </div>
+
+  <audio id="audio" preload="auto"></audio>
+
+  <script type="module">
+    import { WordClock } from './core/sync.js';
+    import { CameraRig } from './core/camera.js';
+    import { renderTransition } from './core/transitions.js';
+    import { clamp } from './core/math.js';
+    import { drawCaptions } from './core/styles.js';
+
+    const params = new URLSearchParams(location.search);
+    const projectUrl = params.get('project') || './';
+    const isRender = params.get('render') === '1';
+    if (isRender) document.body.classList.add('render-mode');
+
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const audioEl = document.getElementById('audio');
+    const playBtn = document.getElementById('play-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const scrubber = document.getElementById('scrubber');
+    const safeToggle = document.getElementById('safe-toggle');
+    const stylePill = document.getElementById('style-pill');
+    const timePill = document.getElementById('time-pill');
+    const beatsBar = document.getElementById('beats-bar');
+    const titleEl = document.getElementById('title');
+
+    let state = {
+      timeline: null,
+      words: [],
+      clock: null,
+      camRig: null,
+      sceneMod: null,
+      assets: {},
+      frame: 0,
+      playing: false,
+      showSafe: false,
+    };
+
+    const STYLE_COLORS = {
+      'character-acting': '#fb923c',
+      'editorial-motion': '#38bdf8',
+      'sketch-notebook': '#fde047',
+      'collage-25d': '#f472b6',
+      'spatial-3d': '#a78bfa',
+    };
+
+    async function loadImage(url) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    }
+
+    async function boot() {
+      const base = projectUrl.endsWith('/') ? projectUrl : `${projectUrl}/`;
+      const [timelineRes, wordsRes] = await Promise.all([
+        fetch(`${base}timeline.json`),
+        fetch(`${base}words.json`).catch(() => null),
+      ]);
+      const timeline = await timelineRes.json();
+      const words = wordsRes && wordsRes.ok ? await wordsRes.json() : [];
+
+      const sceneMod = await import(new URL(`${base}scenes.js`, location.href).href);
+      const w = timeline.width || 1080;
+      const h = timeline.height || 1920;
+      canvas.width = w;
+      canvas.height = h;
+
+      // Optional preloaded image assets from timeline.assets map
+      const assets = {};
+      if (timeline.assets) {
+        for (const [key, relPath] of Object.entries(timeline.assets)) {
+          assets[key] = await loadImage(`${base}${relPath}`);
+        }
+      }
+
+      state.timeline = timeline;
+      state.words = words;
+      state.clock = new WordClock(timeline, words);
+      state.camRig = new CameraRig(w, h);
+      state.sceneMod = sceneMod;
+      state.assets = assets;
+
+      titleEl.textContent = timeline.title || 'Kinetic Studio';
+      scrubber.max = Math.max(1, (timeline.total_frames || 30) - 1);
+
+      if (!isRender) {
+        audioEl.src = `${base}master_audio.wav`;
+        audioEl.onerror = () => { audioEl.src = `${base}voice.wav`; };
+        buildBeatsBar(timeline);
+      }
+
+      renderFrame(0);
+      window.__STUDIO_READY = true;
+    }
+
+    function buildBeatsBar(timeline) {
+      beatsBar.innerHTML = '';
+      const total = Math.max(1, timeline.total_frames);
+      for (const b of timeline.beats || []) {
+        const seg = document.createElement('div');
+        seg.className = 'beat-seg';
+        seg.style.width = `${((b.end_frame - b.start_frame) / total) * 100}%`;
+        seg.style.background = STYLE_COLORS[b.style] || '#64748b';
+        seg.title = `${b.id} (${b.style})`;
+        seg.textContent = b.id;
+        seg.onclick = () => {
+          state.frame = b.start_frame;
+          if (audioEl.duration) audioEl.currentTime = b.start_sec;
+          renderFrame(state.frame);
+        };
+        beatsBar.appendChild(seg);
+      }
+    }
+
+    function renderBeat(beatState, globalFrame) {
+      const { width: w, height: h } = canvas;
+      const cam = state.camRig.resolveBeatCamera(beatState, globalFrame);
+      const sceneCtx = {
+        ctx,
+        w,
+        h,
+        fps: state.clock.fps,
+        globalFrame,
+        globalT: globalFrame / state.clock.fps,
+        beatState,
+        cam,
+        camRig: state.camRig,
+        clock: state.clock,
+        palette: state.timeline.palette || {},
+        assets: state.assets,
+        wordState: state.clock.getActiveWordState(globalFrame),
+      };
+      state.sceneMod.renderBeat(sceneCtx);
+    }
+
+    function renderFrame(frame) {
+      const f = clamp(Math.round(frame), 0, Math.max(0, (state.timeline.total_frames || 1) - 1));
+      state.frame = f;
+      const { width: w, height: h } = canvas;
+      ctx.clearRect(0, 0, w, h);
+
+      const beatState = state.clock.getBeatAt(f);
+      if (!beatState) return;
+
+      const trans = beatState.beat.transition || {};
+      const transFrames = trans.duration_frames || 0;
+
+      if (transFrames > 0 && beatState.prevBeat && beatState.localFrame < transFrames) {
+        const u = (beatState.localFrame + 1) / transFrames;
+        const prevEndState = {
+          index: beatState.index - 1,
+          beat: beatState.prevBeat,
+          nextBeat: beatState.beat,
+          prevBeat: null,
+          localFrame: Math.max(0, beatState.prevBeat.end_frame - beatState.prevBeat.start_frame - 1),
+          localT: Math.max(0, beatState.prevBeat.end_sec - beatState.prevBeat.start_sec),
+          duration: Math.max(0.001, beatState.prevBeat.end_sec - beatState.prevBeat.start_sec),
+          progress: 1,
+        };
+        renderTransition(
+          ctx,
+          w,
+          h,
+          trans.kind || 'whip_pan',
+          u,
+          () => renderBeat(prevEndState, f),
+          () => renderBeat(beatState, f),
+          { accent: state.timeline.palette?.accent1 || '#ffffff', ...trans }
+        );
+      } else {
+        renderBeat(beatState, f);
+      }
+
+      // Word-synced captions (if enabled in timeline & beat doesn't suppress captions)
+      if (state.timeline.captions !== false && beatState.beat.captions !== false) {
+        const phrase = state.clock.getCaptionPhrase(f, state.timeline.caption_max_words || 3);
+        drawCaptions(ctx, w, h, phrase, {
+          activeColor: state.timeline.palette?.accent1 || '#fbbf24',
+        });
+      }
+
+      // Optional studio safe-zone overlay
+      if (state.showSafe && !isRender) {
+        const sz = state.camRig.getSafeZone();
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        ctx.setLineDash([8, 6]);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sz.left, sz.top, sz.right - sz.left, sz.bottom - sz.top);
+        ctx.restore();
+      }
+
+      if (!isRender) {
+        scrubber.value = f;
+        stylePill.textContent = `${beatState.beat.id} · ${beatState.beat.style}`;
+        stylePill.style.color = STYLE_COLORS[beatState.beat.style] || '#38bdf8';
+        timePill.textContent = `${(f / state.clock.fps).toFixed(2)}s / f${f}`;
+      }
+    }
+
+    // Deterministic entry point for Playwright frame-by-frame capture
+    window.__RENDER_FRAME = (frame) => {
+      renderFrame(frame);
+      return true;
+    };
+    window.__GET_META = () => ({
+      width: canvas.width,
+      height: canvas.height,
+      fps: state.clock?.fps || 30,
+      totalFrames: state.timeline?.total_frames || 0,
+    });
+
+    // Interactive Studio Playback
+    let rafId = null;
+    function tick() {
+      if (!state.playing) return;
+      const fps = state.clock.fps;
+      let nextF = state.frame + 1;
+      if (!audioEl.paused && !Number.isNaN(audioEl.currentTime)) {
+        nextF = Math.round(audioEl.currentTime * fps);
+      }
+      if (nextF >= state.timeline.total_frames) {
+        state.playing = false;
+        playBtn.textContent = 'Play';
+        audioEl.pause();
+        renderFrame(state.timeline.total_frames - 1);
+        return;
+      }
+      renderFrame(nextF);
+      rafId = requestAnimationFrame(tick);
+    }
+
+    playBtn.onclick = async () => {
+      if (state.playing) {
+        state.playing = false;
+        playBtn.textContent = 'Play';
+        audioEl.pause();
+        if (rafId) cancelAnimationFrame(rafId);
+      } else {
+        state.playing = true;
+        playBtn.textContent = 'Pause';
+        if (state.frame >= state.timeline.total_frames - 1) state.frame = 0;
+        try {
+          audioEl.currentTime = state.frame / state.clock.fps;
+          await audioEl.play();
+        } catch {}
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    resetBtn.onclick = () => {
+      state.playing = false;
+      playBtn.textContent = 'Play';
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      renderFrame(0);
+    };
+
+    scrubber.oninput = () => {
+      const f = Number(scrubber.value);
+      if (audioEl.duration) audioEl.currentTime = f / state.clock.fps;
+      renderFrame(f);
+    };
+    safeToggle.onchange = () => {
+      state.showSafe = safeToggle.checked;
+      renderFrame(state.frame);
+    };
+
+    boot();
+  </script>
+</body>
+</html>

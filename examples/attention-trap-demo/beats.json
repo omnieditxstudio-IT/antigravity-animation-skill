@@ -1,0 +1,127 @@
+{
+  "title": "The Attention Trap (5-Style Proof Demo)",
+  "slug": "attention_trap_demo",
+  "aspect_ratio": "9:16",
+  "fps": 30,
+  "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+  "model_id": "eleven_multilingual_v2",
+  "captions": true,
+  "caption_max_words": 3,
+  "palette": {
+    "bgDark": "#0b1020",
+    "bgLight": "#f7f2e7",
+    "ink": "#161822",
+    "accent1": "#fbbf24",
+    "accent2": "#38bdf8",
+    "danger": "#fb7185"
+  },
+  "assets": {},
+  "beats": [
+    {
+      "id": "B1",
+      "style": "character-acting",
+      "shot_size": "medium",
+      "comprehension_goal": "Hook viewer immediately with relatable reflexive phone checking.",
+      "visual_metaphor": "Aria sits/stands by desk in dusk light, startles at sudden glowing phone alert in her hand.",
+      "narration": "Your brain checks your phone before you even think.",
+      "camera": { "move": "push_in", "zoom_start": 1.06, "zoom_end": 1.22 },
+      "transition": { "kind": "cut" },
+      "kicks": [
+        { "frame": 16, "amp": 10 }
+      ],
+      "sub_events": [
+        { "at_sec": 0.35, "desc": "Anticipation dip into surprised phone glance" },
+        { "at_sec": 1.15, "desc": "Notification badge pops to 9+" }
+      ],
+      "sfx_cues": [
+        { "at_word": "phone", "kind": "pop", "gain": 0.50 }
+      ]
+    },
+    {
+      "id": "B2",
+      "style": "sketch-notebook",
+      "shot_size": "macro_insert",
+      "comprehension_goal": "Explain the trigger-reward loop in plain visual steps.",
+      "visual_metaphor": "Hand-drawn ink boxes and arrows sketch the Cue -> Spark -> Scroll loop on paper.",
+      "narration": "Each red badge starts a silent craving loop.",
+      "camera": { "move": "pan_right", "zoom_start": 1.0, "zoom_end": 1.07, "pan_x_start": -18, "pan_x_end": 18 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.2, "desc": "Sketch box 1 draws on" },
+        { "at_sec": 1.1, "desc": "Hand-drawn arrow connects to craving node" }
+      ],
+      "sfx_cues": [
+        { "offset_sec": 0.22, "kind": "pencil", "gain": 0.45 }
+      ]
+    },
+    {
+      "id": "B3",
+      "style": "editorial-motion",
+      "shot_size": "close_up",
+      "comprehension_goal": "Quantify the hidden recovery time cost of one tiny distraction.",
+      "visual_metaphor": "High-contrast spline curve climbs sharply to a glowing 20 MIN LOST marker.",
+      "narration": "One tiny glance steals twenty minutes of deep focus.",
+      "camera": { "move": "push_in", "zoom_start": 1.0, "zoom_end": 1.12 },
+      "transition": { "kind": "shutter_split", "duration_frames": 8 },
+      "sub_events": [
+        { "at_sec": 0.25, "desc": "Animated curve climbs to peak" },
+        { "at_sec": 1.1, "desc": "Yellow highlighter sweeps '20 MINUTES'" }
+      ],
+      "sfx_cues": [
+        { "at_word": "twenty", "kind": "chime", "gain": 0.44 }
+      ]
+    },
+    {
+      "id": "B4",
+      "style": "collage-25d",
+      "shot_size": "wide",
+      "comprehension_goal": "Show mental fragmentation across competing open loops.",
+      "visual_metaphor": "Three taped torn-paper cards scatter across parallax Z-layers with halftone texture.",
+      "narration": "Your attention fractures across half finished tabs.",
+      "camera": { "move": "pan_left", "zoom_start": 1.08, "zoom_end": 1.0, "pan_x_start": 25, "pan_x_end": -25 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.25, "desc": "Torn cards drop into frame staggered" },
+        { "at_sec": 1.25, "desc": "Red fracture circle highlights split" }
+      ],
+      "sfx_cues": [
+        { "offset_sec": 0.35, "kind": "click", "gain": 0.42 },
+        { "offset_sec": 0.70, "kind": "click", "gain": 0.42 }
+      ]
+    },
+    {
+      "id": "B5",
+      "style": "spatial-3d",
+      "shot_size": "wide",
+      "comprehension_goal": "Demonstrate how physical distance isolates and protects focus.",
+      "visual_metaphor": "Compressed 3D blocks spring apart vertically so the gold Focus core stands alone.",
+      "narration": "Add three seconds of friction to the trigger.",
+      "camera": { "move": "pull_out", "zoom_start": 1.14, "zoom_end": 1.0 },
+      "transition": { "kind": "zoom_through", "duration_frames": 10 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "3D stack explodes vertically" },
+        { "at_sec": 1.2, "desc": "Gold Focus layer locks center stage" }
+      ],
+      "sfx_cues": [
+        { "at_word": "friction", "kind": "thud", "gain": 0.50 }
+      ]
+    },
+    {
+      "id": "B6",
+      "style": "character-acting",
+      "shot_size": "close_up",
+      "comprehension_goal": "Deliver emotional payoff as character regains flow.",
+      "visual_metaphor": "Phone rests face-down on desk while Aria shifts from curious to confident eureka smile.",
+      "narration": "And deep focus snaps right back into place.",
+      "camera": { "move": "push_in", "zoom_start": 1.46, "zoom_end": 1.66, "pan_x_start": -40, "pan_x_end": -25, "pan_y_start": -135, "pan_y_end": -150 },
+      "transition": { "kind": "iris_wipe", "duration_frames": 9, "cx": 0.5, "cy": 0.44 },
+      "sub_events": [
+        { "at_sec": 0.25, "desc": "Aria lands confident point gesture" },
+        { "at_sec": 1.1, "desc": "Warm desk glow swells behind face" }
+      ],
+      "sfx_cues": [
+        { "at_word": "snaps", "kind": "chime", "gain": 0.50 }
+      ]
+    }
+  ]
+}

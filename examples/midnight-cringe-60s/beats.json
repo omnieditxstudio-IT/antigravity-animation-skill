@@ -1,0 +1,237 @@
+{
+  "title": "Why Your Brain Ambushes You at 2 AM",
+  "slug": "midnight_cringe_60s",
+  "aspect_ratio": "9:16",
+  "fps": 30,
+  "captions": true,
+  "caption_max_words": 3,
+  "palette": {
+    "bgDark": "#0b1020",
+    "bgLight": "#f7f2e7",
+    "ink": "#1a1625",
+    "accent1": "#fbbf24",
+    "accent2": "#38bdf8",
+    "danger": "#fb7185",
+    "mint": "#34d399"
+  },
+  "assets": {
+    "awkwardWave": "assets/awkward_wave.png"
+  },
+  "beats": [
+    {
+      "id": "B1",
+      "style": "character-acting",
+      "shot_size": "close_up",
+      "comprehension_goal": "Hook viewer immediately with relatable 2 AM mental ambush.",
+      "visual_metaphor": "Leo snaps awake in a dark bedroom next to a glowing red 02:00 clock as a memory flash hits.",
+      "narration": "Why does your brain ambush you at 2 AM?",
+      "camera": { "move": "push_in", "zoom_start": 1.18, "zoom_end": 1.38, "pan_y_start": -50, "pan_y_end": -95 },
+      "transition": { "kind": "cut" },
+      "kicks": [
+        { "frame": 28, "amp": 14 }
+      ],
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Eyes snap open from asleep to startled on 'ambush'" },
+        { "at_sec": 1.4, "desc": "Red 02:00 clock alarm pulses with memory lightning spark" }
+      ],
+      "sfx_cues": [
+        { "at_word": "ambush", "kind": "thud", "gain": 0.56 }
+      ]
+    },
+    {
+      "id": "B2",
+      "style": "collage-25d",
+      "shot_size": "medium",
+      "comprehension_goal": "Visualize the specific embarrassing flashback vividly.",
+      "visual_metaphor": "Torn-paper sleep card gets knocked aside by a tilted Polaroid replay of Leo waving at a clueless stranger.",
+      "narration": "You're finally asleep, and suddenly it replays you waving at the wrong stranger.",
+      "camera": { "move": "pan_right", "zoom_start": 1.0, "zoom_end": 1.09, "pan_x_start": -24, "pan_x_end": 20 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "Cozy SLEEP mode paper card appears" },
+        { "at_sec": 1.8, "desc": "REWIND Polaroid slams over it showing awkward wave scene" }
+      ],
+      "sfx_cues": [
+        { "at_word": "suddenly", "kind": "whoosh", "gain": 0.46 },
+        { "at_word": "waving", "kind": "pop", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B3",
+      "style": "character-acting",
+      "shot_size": "close_up",
+      "comprehension_goal": "Show visceral present-day embarrassment despite years passing.",
+      "visual_metaphor": "Close-up of Leo blushing bright coral red with heat waves while an '8 YEARS AGO' calendar tag flips in.",
+      "narration": "Your face burns all over again, even though it happened eight years ago.",
+      "camera": { "move": "push_in", "zoom_start": 1.42, "zoom_end": 1.62, "pan_y_start": -135, "pan_y_end": -155 },
+      "transition": { "kind": "flash_cut", "duration_frames": 7, "flashColor": "#fda4af" },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Cheeks glow hot coral with rising heat squiggles" },
+        { "at_sec": 2.2, "desc": "8 YEARS AGO calendar badge snaps onto desk" }
+      ],
+      "sfx_cues": [
+        { "at_word": "eight", "kind": "click", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B4",
+      "style": "editorial-motion",
+      "shot_size": "macro_insert",
+      "comprehension_goal": "Contrast effortless long-term cringe recall against fragile short-term memory.",
+      "visual_metaphor": "Clean dark UI search card for 'Yesterday's Lunch' fails with 404 empty plate, ending on a big yellow WHY? sweep.",
+      "narration": "Meanwhile, you can't even remember what you ate for lunch yesterday. Why?",
+      "camera": { "move": "pull_out", "zoom_start": 1.12, "zoom_end": 1.0 },
+      "transition": { "kind": "shutter_split", "duration_frames": 8 },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "Lunch plate wireframe spins empty" },
+        { "at_sec": 2.1, "desc": "404 NOT FOUND badge slams + WHY? highlighter sweeps" }
+      ],
+      "sfx_cues": [
+        { "at_word": "yesterday", "kind": "click", "gain": 0.44 },
+        { "at_word": "Why", "kind": "pop", "gain": 0.50 }
+      ]
+    },
+    {
+      "id": "B5",
+      "style": "sketch-notebook",
+      "shot_size": "medium",
+      "comprehension_goal": "Clarify why the brain rejects treating social slips lightly.",
+      "visual_metaphor": "Hand-drawn notebook sketch draws 'FUNNY STORY' then slashes a giant red ink X across it.",
+      "narration": "Because your brain never treated that awkward wave like a harmless funny story.",
+      "camera": { "move": "pan_left", "zoom_start": 1.02, "zoom_end": 1.10, "pan_x_start": 18, "pan_x_end": -18 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Green sketch card 'HARMLESS STORY' draws on" },
+        { "at_sec": 2.0, "desc": "Bold red hand-drawn X slashes across the card" }
+      ],
+      "sfx_cues": [
+        { "offset_sec": 0.25, "kind": "pencil", "gain": 0.46 },
+        { "at_word": "harmless", "kind": "thud", "gain": 0.44 }
+      ]
+    },
+    {
+      "id": "B6",
+      "style": "spatial-3d",
+      "shot_size": "wide",
+      "comprehension_goal": "Illustrate the neurological equation merging social pain with physical danger.",
+      "visual_metaphor": "Two orbiting 3D blocks (Social Pain + Physical Danger) collide and fuse into a glowing red AMYGDALA ALARM core.",
+      "narration": "Your amygdala tagged social embarrassment with the exact same alarm as physical danger.",
+      "camera": { "move": "push_in", "zoom_start": 0.96, "zoom_end": 1.08 },
+      "transition": { "kind": "zoom_through", "duration_frames": 10 },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "Two outer 3D blocks glide inward" },
+        { "at_sec": 2.2, "desc": "Blocks fuse with crimson AMYGDALA ALARM badge" }
+      ],
+      "sfx_cues": [
+        { "at_word": "amygdala", "kind": "click", "gain": 0.45 },
+        { "at_word": "alarm", "kind": "thud", "gain": 0.54 }
+      ]
+    },
+    {
+      "id": "B7",
+      "style": "sketch-notebook",
+      "shot_size": "macro_insert",
+      "comprehension_goal": "Show the self-reinforcing mental replay cycle.",
+      "visual_metaphor": "Blueprint-style rough ink cycle connecting REPLAY -> SOLVE THREAT -> UNFINISHED LOOP with racing spark.",
+      "narration": "Every time you replay it, your nervous system tries to solve an unfinished threat.",
+      "camera": { "move": "pan_right", "zoom_start": 1.0, "zoom_end": 1.09, "pan_x_start": -16, "pan_x_end": 16 },
+      "transition": { "kind": "whip_pan", "duration_frames": 8, "dir": "left" },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Loop nodes draw sequentially on dark blueprint paper" },
+        { "at_sec": 2.2, "desc": "Return arrow closes infinite loop with pulsing red circle" }
+      ],
+      "sfx_cues": [
+        { "offset_sec": 0.3, "kind": "pencil", "gain": 0.44 },
+        { "at_word": "unfinished", "kind": "riser", "gain": 0.38 }
+      ]
+    },
+    {
+      "id": "B8",
+      "style": "editorial-motion",
+      "shot_size": "close_up",
+      "comprehension_goal": "Contrast decaying normal memories against pinned 100% emotional memories.",
+      "visual_metaphor": "Dual spline chart: cool blue 'Normal Facts' drops to 0% while glowing gold/red 'Cringe Memory' stays pinned at 100%.",
+      "narration": "Normal facts fade to zero within days, while cringe memories stay locked at full volume.",
+      "camera": { "move": "push_in", "zoom_start": 1.0, "zoom_end": 1.11 },
+      "transition": { "kind": "shutter_split", "duration_frames": 8 },
+      "sub_events": [
+        { "at_sec": 0.35, "desc": "Blue curve drops toward zero baseline" },
+        { "at_sec": 2.3, "desc": "Coral/gold cringe curve locks at 100% FULL VOLUME" }
+      ],
+      "sfx_cues": [
+        { "at_word": "zero", "kind": "pop", "gain": 0.44 },
+        { "at_word": "full", "kind": "chime", "gain": 0.46 }
+      ]
+    },
+    {
+      "id": "B9",
+      "style": "collage-25d",
+      "shot_size": "wide",
+      "comprehension_goal": "Explain how late-night exhaustion amplifies threat scanning.",
+      "visual_metaphor": "Torn-paper warning cards and an animated sweeping radar dish scanning late-night stress targets.",
+      "narration": "Worse, late-night stress keeps your threat filter wide open and hunting for errors.",
+      "camera": { "move": "pan_left", "zoom_start": 1.06, "zoom_end": 1.0, "pan_x_start": 20, "pan_x_end": -20 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.35, "desc": "Radar scan sweeps across torn editorial cards" },
+        { "at_sec": 2.1, "desc": "Error target blips lock onto radar grid" }
+      ],
+      "sfx_cues": [
+        { "at_word": "stress", "kind": "click", "gain": 0.44 },
+        { "at_word": "hunting", "kind": "pop", "gain": 0.46 }
+      ]
+    },
+    {
+      "id": "B10",
+      "style": "character-acting",
+      "shot_size": "medium",
+      "comprehension_goal": "Demonstrate physically why fighting intrusive memories backfires.",
+      "visual_metaphor": "Leo pushes hard against a giant glowing '2018 CRINGE' floating card that resists, then drops his hands calmly.",
+      "narration": "So, how do you actually stop the replay? Don't fight the memory.",
+      "camera": { "move": "pull_out", "zoom_start": 1.18, "zoom_end": 1.04 },
+      "transition": { "kind": "iris_wipe", "duration_frames": 9, "cx": 0.5, "cy": 0.46 },
+      "sub_events": [
+        { "at_sec": 0.5, "desc": "Leo braces and strains pushing the memory block" },
+        { "at_sec": 2.6, "desc": "Leo drops hands cleanly on 'Don't fight'" }
+      ],
+      "sfx_cues": [
+        { "at_word": "fight", "kind": "thud", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B11",
+      "style": "spatial-3d",
+      "shot_size": "wide",
+      "comprehension_goal": "Show cognitive labeling separating active danger alarm from safe archived past.",
+      "visual_metaphor": "Fused 3D blocks explode cleanly apart: red ALARM cools down while gold ARCHIVE receives a 'PAST DATA' tag.",
+      "narration": "Label it out loud as past data, and separate the alarm from the archive.",
+      "camera": { "move": "pull_out", "zoom_start": 1.14, "zoom_end": 1.0 },
+      "transition": { "kind": "zoom_through", "duration_frames": 10 },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "Mint PAST DATA pill stamps into place" },
+        { "at_sec": 2.0, "desc": "3D ALARM and ARCHIVE layers separate cleanly in depth" }
+      ],
+      "sfx_cues": [
+        { "at_word": "Label", "kind": "click", "gain": 0.48 },
+        { "at_word": "separate", "kind": "whoosh", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B12",
+      "style": "character-acting",
+      "shot_size": "close_up",
+      "comprehension_goal": "Deliver peaceful emotional payoff as threat signal turns off.",
+      "visual_metaphor": "Warm bedroom close-up: red alarm switches to calm mint, Leo exhales with a gentle smile and soft fading lamp light.",
+      "narration": "Once your brain sees the threat ended, it finally lets you sleep.",
+      "camera": { "move": "push_in", "zoom_start": 1.38, "zoom_end": 1.56, "pan_y_start": -115, "pan_y_end": -135 },
+      "transition": { "kind": "iris_wipe", "duration_frames": 9, "cx": 0.5, "cy": 0.44 },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "Alarm badge switches from red to calm mint" },
+        { "at_sec": 2.2, "desc": "Leo closes eyes peacefully as warm lamp softens" }
+      ],
+      "sfx_cues": [
+        { "at_word": "ended", "kind": "chime", "gain": 0.50 }
+      ]
+    }
+  ]
+}

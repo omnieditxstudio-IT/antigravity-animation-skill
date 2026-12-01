@@ -1,0 +1,89 @@
+{
+  "title": "Starter Multi-Style Explainer",
+  "slug": "starter_explainer",
+  "aspect_ratio": "9:16",
+  "fps": 30,
+  "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+  "model_id": "eleven_multilingual_v2",
+  "captions": true,
+  "caption_max_words": 3,
+  "palette": {
+    "bgDark": "#0b1020",
+    "bgLight": "#f7f2e7",
+    "ink": "#161822",
+    "accent1": "#fbbf24",
+    "accent2": "#38bdf8",
+    "danger": "#fb7185"
+  },
+  "assets": {},
+  "beats": [
+    {
+      "id": "B1",
+      "style": "character-acting",
+      "shot_size": "medium",
+      "comprehension_goal": "Establish immediate hook tension with character interacting with object.",
+      "visual_metaphor": "Character startled by sudden alert pulsing from handheld device in dimly lit room.",
+      "narration": "Your brain checks your phone before you even realize you picked it up.",
+      "camera": { "move": "push_in", "zoom_start": 1.15, "zoom_end": 1.32 },
+      "transition": { "kind": "cut" },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "Anticipation crouch into surprised reaction" },
+        { "at_sec": 1.4, "desc": "Screen glare flares onto face" }
+      ],
+      "sfx_cues": [
+        { "at_word": "phone", "kind": "pop", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B2",
+      "style": "sketch-notebook",
+      "shot_size": "macro_insert",
+      "comprehension_goal": "Explain the trigger-habit loop visually on notebook diagram.",
+      "visual_metaphor": "Hand-drawn loop connecting Cue -> Dopamine Spark -> Scroll in real-time ink.",
+      "narration": "Every red badge triggers a tiny prediction loop inside your brain.",
+      "camera": { "move": "pan_right", "zoom_start": 1.0, "zoom_end": 1.08 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "First sketch node draws on" },
+        { "at_sec": 1.3, "desc": "Rough arrow snaps to second node" }
+      ],
+      "sfx_cues": [
+        { "offset_sec": 0.25, "kind": "pencil", "gain": 0.45 }
+      ]
+    },
+    {
+      "id": "B3",
+      "style": "editorial-motion",
+      "shot_size": "close_up",
+      "comprehension_goal": "Show quantitative spike in focus loss.",
+      "visual_metaphor": "Animated spline chart spikes upward while highlighter emphasizes the key metric.",
+      "narration": "And each tiny glance steals up to twenty minutes of deep focus.",
+      "camera": { "move": "push_in", "zoom_start": 1.02, "zoom_end": 1.14 },
+      "transition": { "kind": "shutter_split", "duration_frames": 8 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Spline curve traces spike" },
+        { "at_sec": 1.5, "desc": "Highlighter marker sweeps '20 MIN'" }
+      ],
+      "sfx_cues": [
+        { "at_word": "twenty", "kind": "chime", "gain": 0.42 }
+      ]
+    },
+    {
+      "id": "B4",
+      "style": "spatial-3d",
+      "shot_size": "wide",
+      "comprehension_goal": "Show the multi-layer structural solution.",
+      "visual_metaphor": "3D stacked attention layers separate cleanly in space when friction is added.",
+      "narration": "Move the trigger out of reach, and your focus snaps right back.",
+      "camera": { "move": "pull_out", "zoom_start": 1.12, "zoom_end": 1.0 },
+      "transition": { "kind": "zoom_through", "duration_frames": 10 },
+      "sub_events": [
+        { "at_sec": 0.4, "desc": "3D layers separate cleanly" },
+        { "at_sec": 1.5, "desc": "Top hero block locks in gold accent" }
+      ],
+      "sfx_cues": [
+        { "at_word": "snaps", "kind": "click", "gain": 0.52 }
+      ]
+    }
+  ]
+}
