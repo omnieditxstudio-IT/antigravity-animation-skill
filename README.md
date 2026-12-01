@@ -1,6 +1,50 @@
 # Antigravity Multi-Style Animation Skill Suite
 
-A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Antigravity (`agy`)**, **Gemini CLI**, **Claude Code**, and **Codex**—turning scripts and ElevenLabs voiceovers into non-robotic animated explainers that blend **5 visual styles** (including expressive IK stick figures) inside one video.
+Turn a plain script or voiceover into a non-robotic animated explainer video that blends **5 visual styles** (including expressive 2-bone IK characters and stick figures) inside a single timeline—powered by **Omniedit X Studio** for **Antigravity (`agy`)**, **Gemini CLI**, **Claude Code**, **Codex**, and **OpenCode**.
+
+![Kinetic Story Studio Web UI](docs/showcase/web_studio_preview.png)
+
+> **Live Web Studio UI** — Launch locally with [`start.bat`](start.bat) (Windows) or `python skills/kinetic-story-director/scripts/studio_server.py`.
+
+---
+
+## How It Works
+
+Instead of generating repetitive slides or static talking heads, the studio pairs an AI director agent with a deterministic Canvas2D physics/IK engine and automated audio/visual QA:
+
+```mermaid
+flowchart LR
+    A["1. Script & Voiceover<br/>Attach audio, Studio Chat,<br/>ElevenLabs or AI Studio TTS"] --> B["2. Novelty & Choreography<br/>history_db.py rotates styles;<br/>agent authors beats.json + scenes.js"]
+    B --> C["3. Word Sync & SFX Mix<br/>Trim dead air, snap cuts -2 frames,<br/>mix DSP SFX + BGM (-14 LUFS)"]
+    C --> D["4. 2-Gate Visual QA & Export<br/>Gate 1 Storyboard + Gate 2 Motion Grid<br/>-> MP4 / MOV / WebM / MKV / GIF"]
+```
+
+1. **Script & Voiceover:** Attach an `.mp3`/`.wav` recording or generate narration from text with **ElevenLabs** or **Google AI Studio** inside the Studio UI.
+2. **Novelty & Direction:** [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py) checks prior videos in `~/.kinetic-studio/history.db` (`cooldown_window = 2`) so consecutive videos rotate worlds, palettes, and openers while your chosen AI CLI writes `beats.json` and custom `scenes.js`.
+3. **Word-Level Sync & Audio Master:** [`voice_sync.py`](skills/kinetic-story-director/scripts/voice_sync.py) locks transitions 2 frames before cue words, and [`sfx_studio.py`](skills/kinetic-story-director/scripts/sfx_studio.py) synthesizes tactile SFX + BGM mastered to `-14 LUFS`.
+4. **2-Gate QA & Render:** [`render_video.py`](skills/kinetic-story-director/scripts/render_video.py) captures Gate 1 (`storyboard.jpg`) and Gate 2 (`motion_grid.jpg`) contact sheets and runs FFmpeg freeze/black checks before exporting your final video.
+
+---
+
+## Web Studio Workbench: Live Terminal & QA View
+
+Switch to the **Live Terminal** tab during production to watch real-time stage logs, verify the novelty score, preview the rendered MP4 directly in-browser, and inspect **Gate 1 (Storyboard)** + **Gate 2 (Motion Flipbook)** contact sheets before exporting:
+
+![Kinetic Story Studio - Live Terminal and QA Deliverables](docs/showcase/web_studio_deliverables.png)
+
+---
+
+## 5 Visual Styles Blended Per Video
+
+Every video mixes multiple visual modes across beats (never the same style twice in a row):
+
+| Style | Visual Look & Role | Powered By |
+| :--- | :--- | :--- |
+| `character-acting` | Grounded 2-bone IK rigs (`leo`, `pip` stick figure, `fox`, `tabby`, `mira`, `aria`), `yaw` turns, blinks & prop grips | [`character-acting-2d`](skills/character-acting-2d/SKILL.md) |
+| `editorial-motion` | Clean daylight/dark grid charts, kinetic typography, KPI badges & split-screen comparisons | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
+| `sketch-notebook` | Hand-drawn chalkboard & notebook diagrams, arrows, cross-outs, stopwatches & blueprint callouts | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
+| `collage-25d` | Taped torn-paper cards, polaroid flashbacks, parallax shadows & optional cutout artwork | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
+| `spatial-3d` | Software-projected 3D blocks, layered depth cards & scale reveals | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
 
 ---
 
@@ -30,7 +74,7 @@ A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Ant
 
 <video src="docs/showcase/stick_figure_demo.mp4" controls width="280"></video>
 
-> **[Watch / Download Full MP4 with Audio & SFX](docs/showcase/stick_figure_demo.mp4)** · [Project Source (`examples/stick-figure-demo`)](examples/stick-figure-demo/beats.json)
+> **[Watch / Download Full MP4 with Audio & SFX (5.0 MB)](docs/showcase/stick_figure_demo.mp4)** · [Project Source (`examples/stick-figure-demo`)](examples/stick-figure-demo/beats.json)
 
 | Studio (`stick-expressive`) | Chalkboard (`sketch-notebook`) | Daylight Chart (`editorial-motion`) | Outdoor Sky (`drawOutdoorStage`) |
 | :---: | :---: | :---: | :---: |
@@ -46,11 +90,30 @@ A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Ant
 
 <video src="docs/showcase/attention_trap_demo.mp4" controls width="280"></video>
 
-> **[Watch / Download Full MP4 with Audio & SFX (6.4 MB)](docs/showcase/attention_trap_demo.mp4)** · [Project Source (`examples/attention-trap-demo`)](examples/attention-trap-demo/beats.json)
+> **[Watch / Download Full MP4 with Audio & SFX (6.3 MB)](docs/showcase/attention_trap_demo.mp4)** · [Project Source (`examples/attention-trap-demo`)](examples/attention-trap-demo/beats.json)
 
-| Phone Hook (`editorial` Rig) | Split Cards (`collage-25d`) |
-| :---: | :---: |
-| <img src="docs/showcase/frames/demo1_b1_character.jpg" width="165" /> | <img src="docs/showcase/frames/demo1_b4_collage.jpg" width="165" /> |
+---
+
+## Quick Start & Install
+
+### Windows One-Click Setup & Launch
+1. Run [`requirement.bat`](requirement.bat) — checks `Node.js 20+`, `Python 3.10+`, `FFmpeg/FFprobe`, pip packages, Playwright Chromium, and AI CLIs (`agy`/`claude`/`codex`/`opencode`), installing only what is missing.
+2. Double-click [`start.bat`](start.bat) — starts the **Web Studio UI** at `http://127.0.0.1:8765/` and opens your browser (or focuses the existing session if already running).
+
+### Cross-Platform / Manual Setup
+- **Dependencies:** `Node.js 20+`, `Python 3.10+`, `FFmpeg` & `FFprobe` on `PATH`:
+  ```bash
+  pip install numpy pillow requests playwright faster-whisper torch yt-dlp
+  python -m playwright install chromium
+  ```
+- **Start Web Studio UI:**
+  ```bash
+  python skills/kinetic-story-director/scripts/studio_server.py
+  ```
+- **Install Skills Globally** (or open this repo directly via [`.agents/skills.json`](.agents/skills.json)):
+  ```bash
+  npx skills add omnieditxstudio-IT/antigravity-animation-skill -y
+  ```
 
 ---
 
@@ -67,26 +130,9 @@ A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Ant
 
 ---
 
-## Requirements & Install
-
-- **Windows One-Click Setup:** Run [`requirement.bat`](requirement.bat) — it checks what is already installed (`Node.js 20+`, `Python 3.10+`, `FFmpeg/FFprobe`, pip packages, Playwright Chromium, and `agy`/`claude`/`codex`/`opencode` CLIs), installs **only** what is missing, runs self-tests, and can launch the Web Studio UI directly.
-- **Manual Requirements:** **Node.js 20+**, **Python 3.10+** (`pip install numpy pillow requests playwright faster-whisper torch yt-dlp` + `playwright install chromium`), **FFmpeg & FFprobe** on `PATH`, plus **ElevenLabs** / **Google AI Studio** API keys or an attached `.mp3`/`.wav` voiceover.
-
-Open this repo directly in Antigravity (auto-discovered via [`.agents/skills.json`](.agents/skills.json)), or install globally into Antigravity / Claude Code / Codex / OpenCode:
-```bash
-npx skills add omnieditxstudio-IT/antigravity-animation-skill -y
-```
-
-Launch the **Web Studio Workbench** (template & ratio picker, **Attach File / From Script** voiceover mode selector, **ElevenLabs & Google AI Studio API Settings**, integrated **Studio Chat** for script planning & direct voiceover generation, video name/format + Explorer output dir picker, agent selector for `agy`/`claude`/`codex`/`opencode`, live time estimator, streaming terminal, and video viewer):
-```bash
-python skills/kinetic-story-director/scripts/studio_server.py
-```
-
----
-
 ## Video Templates & Auto-Variety History DB
 
-Every completed render is cached in a local SQLite database (`~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py)). Before planning a new video, the pipeline analyzes recent visual plans (worlds, light/dark polarity, openers, transitions, and motifs), scores novelty, and rotates off recent choices on a soft cooldown (`cooldown_window = 2`) so consecutive videos feel genuinely unique.
+Every completed render is logged to `~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py). Before planning a new video, the pipeline rotates off recent stage worlds (`studio-clean`, `outdoor-city`, `dusk-room`, `storybook-twilight`), palettes, openers, and transitions (`cooldown_window = 2`).
 
 | Template ID | Opener Style | Best For |
 | :--- | :--- | :--- |
@@ -100,39 +146,32 @@ Every completed render is cached in a local SQLite database (`~/.kinetic-studio/
 
 ---
 
-## How It's Used
+## CLI Workflow
 
-### 1. Analyze Old Plans & Pick a Template
+### 1. Analyze Old Plans & Scaffold Project
 ```bash
-# Inspect cached old visual plans + fresh replan blueprint (or list all 7 templates)
 python skills/kinetic-story-director/scripts/history_db.py analyze
 python skills/kinetic-story-director/scripts/init_project.py --list-templates
-
-# Scaffold with automatic variety rotation (or pass --template stick-figure-acting)
 python skills/kinetic-story-director/scripts/init_project.py my-video --template auto --ratio 9:16
 ```
 Edit `my-video/beats.json` (script + beat styles) and `my-video/scenes.js` (per-beat visuals using `/engine/core/*` and `/shared-assets/props/*.svg`).
 
-### 2. Sync Voiceover & Build Timeline
-Choose **one** audio source:
+### 2. Sync Voiceover, Audit Novelty & Mix SFX
 ```bash
 # Option A: ElevenLabs API with word timestamps (default) or Google AI Studio TTS
 python skills/kinetic-story-director/scripts/voice_sync.py my-video
 python skills/kinetic-story-director/scripts/voice_sync.py my-video --tts-provider aistudio
 
-# Option B: Bring your own ElevenLabs web export (.mp3/.wav)
+# Option B: Existing audio file (.mp3/.wav) or zero-key local draft voice
 python skills/kinetic-story-director/scripts/voice_sync.py my-video --input-audio voiceover.mp3 --max-pause-ms 420
-
-# Option C: Zero-key local draft voice
 python skills/kinetic-story-director/scripts/voice_sync.py my-video --fallback-tts
-```
-Lock cuts (`2` frames before cue words), verify novelty (`--auto-replan` rotates repeated worlds/styles automatically), and synthesize SFX:
-```bash
+
+# Lock cuts (2 frames before cue words), rotate repeated styles, and mix SFX + BGM
 python skills/kinetic-story-director/scripts/plan_and_audit.py my-video --auto-replan
 python skills/kinetic-story-director/scripts/sfx_studio.py my-video
 ```
 
-### 3. Visual QA, Live Preview & Render MP4
+### 3. Visual QA, Live Preview & Render
 ```bash
 python skills/kinetic-story-director/scripts/render_video.py my-video --mode stills       # Gate 1: out/storyboard.jpg
 python skills/kinetic-story-director/scripts/render_video.py my-video --mode motion-grid  # Gate 2: out/motion_grid.jpg
