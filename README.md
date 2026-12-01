@@ -14,23 +14,15 @@ Instead of generating repetitive slides or static talking heads, the studio pair
 
 ```mermaid
 flowchart LR
-    A["1. Script & Voiceover<br/>Attach audio, Studio Chat,<br/>ElevenLabs or AI Studio TTS"] --> B["2. Novelty & Choreography<br/>history_db.py rotates styles;<br/>agent authors beats.json + scenes.js"]
-    B --> C["3. Word Sync & SFX Mix<br/>Trim dead air, snap cuts -2 frames,<br/>mix DSP SFX + BGM (-14 LUFS)"]
-    C --> D["4. 2-Gate Visual QA & Export<br/>Gate 1 Storyboard + Gate 2 Motion Grid<br/>-> MP4 / MOV / WebM / MKV / GIF"]
+    A["1. Script & Voice<br/>Attach audio or TTS"] --> B["2. AI Choreography<br/>Rotate styles + scenes.js"]
+    B --> C["3. Sync & Audio Mix<br/>Cue cuts + -14 LUFS SFX"]
+    C --> D["4. 2-Gate QA & Export<br/>MP4 / MOV / WebM / GIF"]
 ```
 
 1. **Script & Voiceover:** Attach an `.mp3`/`.wav` recording or generate narration from text with **ElevenLabs** or **Google AI Studio** inside the Studio UI.
 2. **Novelty & Direction:** [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py) checks prior videos in `~/.kinetic-studio/history.db` (`cooldown_window = 2`) so consecutive videos rotate worlds, palettes, and openers while your chosen AI CLI writes `beats.json` and custom `scenes.js`.
 3. **Word-Level Sync & Audio Master:** [`voice_sync.py`](skills/kinetic-story-director/scripts/voice_sync.py) locks transitions 2 frames before cue words, and [`sfx_studio.py`](skills/kinetic-story-director/scripts/sfx_studio.py) synthesizes tactile SFX + BGM mastered to `-14 LUFS`.
-4. **2-Gate QA & Render:** [`render_video.py`](skills/kinetic-story-director/scripts/render_video.py) captures Gate 1 (`storyboard.jpg`) and Gate 2 (`motion_grid.jpg`) contact sheets and runs FFmpeg freeze/black checks before exporting your final video.
-
----
-
-## Web Studio Workbench: Live Terminal & QA View
-
-Switch to the **Live Terminal** tab during production to watch real-time stage logs, verify the novelty score, preview the rendered MP4 directly in-browser, and inspect **Gate 1 (Storyboard)** + **Gate 2 (Motion Flipbook)** contact sheets before exporting:
-
-![Kinetic Story Studio - Live Terminal and QA Deliverables](docs/showcase/web_studio_deliverables.png)
+4. **Live Terminal, 2-Gate QA & Render:** Watch streaming logs in the **Live Terminal** tab while [`render_video.py`](skills/kinetic-story-director/scripts/render_video.py) captures Gate 1 (`storyboard.jpg`) and Gate 2 (`motion_grid.jpg`) contact sheets, runs FFmpeg freeze/black checks, and exports your final video to preview or download in-browser.
 
 ---
 
