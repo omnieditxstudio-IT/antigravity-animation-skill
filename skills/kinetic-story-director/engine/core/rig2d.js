@@ -160,6 +160,17 @@ export const CHARACTER_LOOKS = {
     accent: '#fb7185',
     hairStyle: 'messy',
   },
+  pip: {
+    skin: 'stick-expressive',
+    head: '#fffcf5',
+    hair: '#1c1427',
+    top: '#f8fafc',
+    bottom: '#f8fafc',
+    shoe: '#fbbf24',
+    ink: '#1c1427',
+    accent: '#fbbf24',
+    hairStyle: 'none',
+  },
 };
 
 /** Compute solved rig geometry in world space so props & cameras can bind to joints/hands. */
@@ -235,6 +246,7 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
   const g = computeRigGeometry(pose);
   const skin = opts.skin || look.skin || 'editorial';
   const isSketch = skin === 'sketch-rough';
+  const isStick = skin === 'stick-expressive';
   const rimSide = opts.rimSide ?? 1; // +1 right lit rim, -1 left lit rim, 0 off
   const rimColor = opts.rimColor || '#ffd9a0';
   const sway = pose.sway ?? 0;
@@ -260,10 +272,10 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
     } else {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      // Outline pass for ink-toon style
-      if (skin === 'ink-toon') {
+      // Outline pass for ink-toon & stick-expressive styles (keeps limbs legible on dark sets!)
+      if (skin === 'ink-toon' || isStick) {
         ctx.strokeStyle = look.ink;
-        ctx.lineWidth = width + 5 * g.scale;
+        ctx.lineWidth = width + (isStick ? 4.2 : 5) * g.scale;
         ctx.beginPath();
         ctx.moveTo(root.x, root.y);
         ctx.lineTo(limb.mid.x, limb.mid.y);
@@ -286,8 +298,8 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
     }
   };
 
-  const legW = 14 * g.scale;
-  const armW = 11 * g.scale;
+  const legW = (isStick ? 7.8 : 14) * g.scale;
+  const armW = (isStick ? 6.6 : 11) * g.scale;
 
   // Far arm behind torso
   if (farArmFirst) {
@@ -297,52 +309,85 @@ export function drawCharacter(ctx, pose, look = CHARACTER_LOOKS.aria, opts = {})
   }
 
   // Legs
-  drawLimb({ x: g.hip.x - (g.yaw >= 0 ? 6 : -6) * g.scale, y: g.hip.y }, g.legL, shadeHex(look.bottom, g.yaw >= 0 ? -12 : 0), legW, false);
-  drawLimb({ x: g.hip.x + (g.yaw >= 0 ? 6 : -6) * g.scale, y: g.hip.y }, g.legR, shadeHex(look.bottom, g.yaw < 0 ? -12 : 0), legW, false);
+  const legHipOff = isStick ? 3 * g.scale : 6 * g.scale;
+  drawLimb({ x: g.hip.x - (g.yaw >= 0 ? legHipOff : -legHipOff), y: g.hip.y }, g.legL, shadeHex(look.bottom, g.yaw >= 0 ? -12 : 0), legW, false);
+  drawLimb({ x: g.hip.x + (g.yaw >= 0 ? legHipOff : -legHipOff), y: g.hip.y }, g.legR, shadeHex(look.bottom, g.yaw < 0 ? -12 : 0), legW, false);
 
-  // Neck connecting shoulder & head cleanly (prevents floating head gap)
-  ctx.save();
-  ctx.strokeStyle = shadeHex(look.head, -14);
-  ctx.lineWidth = 14 * g.scale * g.sx;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(g.shoulder.x, g.shoulder.y + 4 * g.scale);
-  ctx.lineTo(g.headCenter.x, g.headCenter.y + g.headR * 0.55);
-  ctx.stroke();
-  ctx.restore();
-
-  // Torso with rounded shoulder/collar silhouette and optional rim highlight
-  const torsoTopW = lerp(24, 14, Math.abs(g.yaw)) * g.scale * g.sx;
-  const torsoBotW = lerp(20, 13, Math.abs(g.yaw)) * g.scale * g.sx;
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(g.shoulder.x - torsoTopW, g.shoulder.y + 3 * g.scale);
-  ctx.quadraticCurveTo(g.shoulder.x, g.shoulder.y - 6 * g.scale, g.shoulder.x + torsoTopW, g.shoulder.y + 3 * g.scale);
-  ctx.quadraticCurveTo(g.hip.x + torsoBotW * 1.1, (g.shoulder.y + g.hip.y) * 0.5, g.hip.x + torsoBotW, g.hip.y + 8 * g.scale);
-  ctx.lineTo(g.hip.x - torsoBotW, g.hip.y + 8 * g.scale);
-  ctx.quadraticCurveTo(g.hip.x - torsoBotW * 1.1, (g.shoulder.y + g.hip.y) * 0.5, g.shoulder.x - torsoTopW, g.shoulder.y + 3 * g.scale);
-  ctx.closePath();
-  ctx.fillStyle = look.top;
-  ctx.fill();
-  if (skin === 'ink-toon' || isSketch) {
-    ctx.strokeStyle = look.ink;
-    ctx.lineWidth = (isSketch ? 3.2 : 3.8) * g.scale;
-    ctx.stroke();
-  }
-  // Directional warm rim line inside lit silhouette edge
-  if (rimSide !== 0) {
-    ctx.strokeStyle = rimColor;
-    ctx.lineWidth = 3 * g.scale;
-    ctx.globalAlpha = 0.72;
+  // Neck + Torso: seamless single-layer ink silhouette under inner fill for stick-expressive
+  if (isStick) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const midSpineX = (g.hip.x + g.shoulder.x) * 0.5 - ((pose.lean ?? 0) * 0.35) * g.scale;
+    const midSpineY = (g.hip.y + g.shoulder.y) * 0.5;
+    const drawStickBody = (strokeStyle, extraW) => {
+      ctx.strokeStyle = strokeStyle;
+      // Neck
+      ctx.lineWidth = (5.5 + extraW) * g.scale * g.sx;
+      ctx.beginPath();
+      ctx.moveTo(g.shoulder.x, g.shoulder.y + 6 * g.scale);
+      ctx.lineTo(g.headCenter.x, g.headCenter.y + g.headR * 0.55);
+      ctx.stroke();
+      // Curved Spine
+      ctx.lineWidth = (9.2 + extraW) * g.scale * g.sx;
+      ctx.beginPath();
+      ctx.moveTo(g.hip.x, g.hip.y + 1 * g.scale);
+      ctx.quadraticCurveTo(midSpineX, midSpineY, g.shoulder.x, g.shoulder.y + 6 * g.scale);
+      ctx.stroke();
+      // Collar crossbar connecting shoulders
+      ctx.lineWidth = (6.2 + extraW) * g.scale;
+      ctx.beginPath();
+      ctx.moveTo(g.shL.x, g.shL.y);
+      ctx.lineTo(g.shR.x, g.shR.y);
+      ctx.stroke();
+    };
+    drawStickBody(look.ink, 4.4);
+    drawStickBody(look.top, 0);
+    ctx.restore();
+  } else {
+    // Neck connecting shoulder & head cleanly (prevents floating head gap)
+    ctx.save();
+    ctx.strokeStyle = shadeHex(look.head, -14);
+    ctx.lineWidth = 14 * g.scale * g.sx;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    const rxS = g.shoulder.x + rimSide * (torsoTopW - 2 * g.scale);
-    const rxH = g.hip.x + rimSide * (torsoBotW - 2 * g.scale);
-    ctx.moveTo(rxS, g.shoulder.y + 4 * g.scale);
-    ctx.lineTo(rxH, g.hip.y + 2 * g.scale);
+    ctx.moveTo(g.shoulder.x, g.shoulder.y + 4 * g.scale);
+    ctx.lineTo(g.headCenter.x, g.headCenter.y + g.headR * 0.55);
     ctx.stroke();
-    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    const torsoTopW = lerp(24, 14, Math.abs(g.yaw)) * g.scale * g.sx;
+    const torsoBotW = lerp(20, 13, Math.abs(g.yaw)) * g.scale * g.sx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(g.shoulder.x - torsoTopW, g.shoulder.y + 3 * g.scale);
+    ctx.quadraticCurveTo(g.shoulder.x, g.shoulder.y - 6 * g.scale, g.shoulder.x + torsoTopW, g.shoulder.y + 3 * g.scale);
+    ctx.quadraticCurveTo(g.hip.x + torsoBotW * 1.1, (g.shoulder.y + g.hip.y) * 0.5, g.hip.x + torsoBotW, g.hip.y + 8 * g.scale);
+    ctx.lineTo(g.hip.x - torsoBotW, g.hip.y + 8 * g.scale);
+    ctx.quadraticCurveTo(g.hip.x - torsoBotW * 1.1, (g.shoulder.y + g.hip.y) * 0.5, g.shoulder.x - torsoTopW, g.shoulder.y + 3 * g.scale);
+    ctx.closePath();
+    ctx.fillStyle = look.top;
+    ctx.fill();
+    if (skin === 'ink-toon' || isSketch) {
+      ctx.strokeStyle = look.ink;
+      ctx.lineWidth = (isSketch ? 3.2 : 3.8) * g.scale;
+      ctx.stroke();
+    }
+    // Directional warm rim line inside lit silhouette edge
+    if (rimSide !== 0) {
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 3 * g.scale;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      const rxS = g.shoulder.x + rimSide * (torsoTopW - 2 * g.scale);
+      const rxH = g.hip.x + rimSide * (torsoBotW - 2 * g.scale);
+      ctx.moveTo(rxS, g.shoulder.y + 4 * g.scale);
+      ctx.lineTo(rxH, g.hip.y + 2 * g.scale);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
-  ctx.restore();
 
   // Secondary overlapping scarf/drawstring tail lagging behind motion
   if (look.accent) {
@@ -396,8 +441,11 @@ function drawHeadAndFace(ctx, g, pose, look, skin, rimSide, rimColor) {
   }
 
   // Head silhouette (bean-shaped slight chin taper for natural appeal)
+  const headScale = skin === 'stick-expressive' ? 1.12 : 1.0;
+  const hrx = rx * headScale;
+  const hry = ry * headScale;
   if (skin === 'sketch-rough') {
-    drawRoughEllipse(ctx, 0, 0, rx * 2, ry * 2, {
+    drawRoughEllipse(ctx, 0, 0, hrx * 2, hry * 2, {
       fill: look.head,
       stroke: look.ink,
       lineWidth: 3 * scale,
@@ -405,12 +453,12 @@ function drawHeadAndFace(ctx, g, pose, look, skin, rimSide, rimColor) {
     });
   } else {
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, hrx, hry, 0, 0, Math.PI * 2);
     ctx.fillStyle = look.head;
     ctx.fill();
-    if (skin === 'ink-toon') {
+    if (skin === 'ink-toon' || skin === 'stick-expressive') {
       ctx.strokeStyle = look.ink;
-      ctx.lineWidth = 3.8 * scale;
+      ctx.lineWidth = (skin === 'stick-expressive' ? 3.4 : 3.8) * scale;
       ctx.stroke();
     }
     if (rimSide !== 0) {
@@ -419,27 +467,29 @@ function drawHeadAndFace(ctx, g, pose, look, skin, rimSide, rimColor) {
       ctx.lineWidth = 3 * scale;
       ctx.globalAlpha = 0.78;
       ctx.beginPath();
-      if (rimSide > 0) ctx.arc(0, 0, rx - 2 * scale, -Math.PI * 0.35, Math.PI * 0.35);
-      else ctx.arc(0, 0, rx - 2 * scale, Math.PI * 0.65, Math.PI * 1.35);
+      if (rimSide > 0) ctx.arc(0, 0, hrx - 2 * scale, -Math.PI * 0.35, Math.PI * 0.35);
+      else ctx.arc(0, 0, hrx - 2 * scale, Math.PI * 0.65, Math.PI * 1.35);
       ctx.stroke();
       ctx.restore();
     }
   }
 
-  // Front hair bangs / tuft
-  ctx.fillStyle = look.hair;
-  ctx.beginPath();
-  if (look.hairStyle === 'tuft') {
-    ctx.arc(0, -ry * 0.18, rx * 1.03, Math.PI * 1.05, Math.PI * 1.98);
-    ctx.quadraticCurveTo(rx * 0.25, -ry * 1.35, -rx * 0.2, -ry * 0.92);
-    ctx.closePath();
-  } else {
-    ctx.arc(0, -ry * 0.18, rx * 1.05, Math.PI * 0.95, Math.PI * 2.05);
-    ctx.quadraticCurveTo(rx * 0.35, -ry * 0.28, -rx * 0.15, -ry * 0.56);
-    ctx.quadraticCurveTo(-rx * 0.65, -ry * 0.22, -rx * 1.04, -ry * 0.10);
-    ctx.closePath();
+  // Front hair bangs / tuft (skipped when hairStyle === 'none' for clean stick-expressive silhouette)
+  if (look.hairStyle !== 'none') {
+    ctx.fillStyle = look.hair;
+    ctx.beginPath();
+    if (look.hairStyle === 'tuft') {
+      ctx.arc(0, -hry * 0.18, hrx * 1.03, Math.PI * 1.05, Math.PI * 1.98);
+      ctx.quadraticCurveTo(hrx * 0.25, -hry * 1.35, -hrx * 0.2, -hry * 0.92);
+      ctx.closePath();
+    } else {
+      ctx.arc(0, -hry * 0.18, hrx * 1.05, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.quadraticCurveTo(hrx * 0.35, -hry * 0.28, -hrx * 0.15, -hry * 0.56);
+      ctx.quadraticCurveTo(-hrx * 0.65, -hry * 0.22, -hrx * 1.04, -hry * 0.10);
+      ctx.closePath();
+    }
+    ctx.fill();
   }
-  ctx.fill();
 
   // Face features shift cleanly with yaw
   const faceX = yaw * rx * 0.34;
@@ -569,7 +619,7 @@ function drawShoe(ctx, pos, yaw, look, scale, skin) {
   ctx.beginPath();
   ctx.ellipse(pos.x + dir * 6 * scale, pos.y - 2 * scale, 12 * scale, 6 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
-  if (skin === 'ink-toon' || skin === 'sketch-rough') ctx.stroke();
+  if (skin === 'ink-toon' || skin === 'sketch-rough' || skin === 'stick-expressive') ctx.stroke();
   ctx.restore();
 }
 

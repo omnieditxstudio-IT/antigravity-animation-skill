@@ -94,14 +94,22 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(any("repeats style" in e for e in errs), errs)
 
     def test_audit_passes_valid_multi_style_demo(self) -> None:
-        demo_beats = json.loads((REPO_ROOT / "examples" / "attention-trap-demo" / "beats.json").read_text(encoding="utf-8"))
-        words = [
-            {"word": f"w{i}", "start": i * 2.3 + 0.1, "end": i * 2.3 + 1.8, "beat_id": b["id"]}
-            for i, b in enumerate(demo_beats["beats"])
-        ]
-        tl = plan_and_audit.build_timeline(demo_beats, words, 14.2)
-        errs = plan_and_audit.audit_timeline(tl)
-        self.assertEqual(errs, [])
+        for slug in ("attention-trap-demo", "stick-figure-demo"):
+            demo_beats = json.loads((REPO_ROOT / "examples" / slug / "beats.json").read_text(encoding="utf-8"))
+            words = [
+                {"word": f"w{i}", "start": i * 2.3 + 0.1, "end": i * 2.3 + 1.8, "beat_id": b["id"]}
+                for i, b in enumerate(demo_beats["beats"])
+            ]
+            tl = plan_and_audit.build_timeline(demo_beats, words, 14.2)
+            errs = plan_and_audit.audit_timeline(tl)
+            self.assertEqual(errs, [], f"{slug} failed audit: {errs}")
+
+    def test_stick_figure_template_and_shared_svg_assets_exist(self) -> None:
+        cat = history_db.load_catalog()
+        self.assertIn("stick-figure-acting", cat["templates"])
+        props_dir = REPO_ROOT / "skills" / "kinetic-story-director" / "assets" / "props"
+        for svg in ("rocket.svg", "brain.svg", "clock.svg", "target.svg"):
+            self.assertTrue((props_dir / svg).is_file(), f"Missing shared prop {svg}")
 
     def test_sfx_synthesizer_outputs_clean_finite_signals(self) -> None:
         for kind in ["whoosh", "pop", "click", "thud", "pencil", "paper", "chime", "riser"]:

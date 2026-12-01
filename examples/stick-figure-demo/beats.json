@@ -1,0 +1,115 @@
+{
+  "title": "The 2-Minute Rule (Non-Robotic Stick Figure)",
+  "slug": "stick_figure_demo",
+  "template_id": "stick-figure-acting",
+  "palette_id": "warm-slate",
+  "aspect_ratio": "9:16",
+  "fps": 30,
+  "captions": true,
+  "caption_max_words": 3,
+  "palette": {
+    "bgDark": "#121622",
+    "bgLight": "#fffbf2",
+    "ink": "#1c1427",
+    "accent1": "#fbbf24",
+    "accent2": "#2dd4bf",
+    "danger": "#f43f5e",
+    "mint": "#34d399"
+  },
+  "assets": {
+    "rocket": "/shared-assets/props/rocket.svg",
+    "clock": "/shared-assets/props/clock.svg",
+    "target": "/shared-assets/props/target.svg"
+  },
+  "beats": [
+    {
+      "id": "B1",
+      "style": "character-acting",
+      "shot_size": "medium",
+      "comprehension_goal": "Hook viewer with Pip freezing at an intimidating task.",
+      "visual_metaphor": "Expressive stick figure Pip recoils from a red-alert laptop and steaming coffee mug on desk.",
+      "narration": "Starting a giant task makes your brain freeze.",
+      "camera": { "move": "push_in", "zoom_start": 1.05, "zoom_end": 1.22 },
+      "transition": { "kind": "cut" },
+      "kicks": [
+        { "frame": 22, "amp": 10 }
+      ],
+      "sub_events": [
+        { "at_sec": 0.35, "desc": "Anticipation crouch into overwhelmed recoil" },
+        { "at_sec": 1.25, "desc": "TOO BIG speech bubble pops" }
+      ],
+      "sfx_cues": [
+        { "at_word": "freeze", "kind": "thud", "gain": 0.50 }
+      ]
+    },
+    {
+      "id": "B2",
+      "style": "sketch-notebook",
+      "shot_size": "macro_insert",
+      "comprehension_goal": "Show shrinking an overwhelming task down to a tiny 2-minute step.",
+      "visual_metaphor": "Hand-drawn notebook crosses out MASSIVE PROJECT and highlights JUST 2 MIN beside live stopwatch.",
+      "narration": "So shrink the goal to just two minutes.",
+      "camera": { "move": "pan_left", "zoom_start": 1.0, "zoom_end": 1.08, "pan_x_start": 18, "pan_x_end": -18 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Big goal box draws and gets crossed out" },
+        { "at_sec": 1.4, "desc": "2-minute stopwatch ticks cleanly" }
+      ],
+      "sfx_cues": [
+        { "offset_sec": 0.25, "kind": "pencil", "gain": 0.45 },
+        { "at_word": "two", "kind": "click", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B3",
+      "style": "editorial-motion",
+      "shot_size": "close_up",
+      "comprehension_goal": "Visualize nonlinear momentum spike once friction drops.",
+      "visual_metaphor": "Spline chart surges up to +90% MOMENTUM with rocket SVG launching alongside the peak.",
+      "narration": "Once you cross the start line, momentum surges ninety percent.",
+      "camera": { "move": "push_in", "zoom_start": 1.0, "zoom_end": 1.12 },
+      "transition": { "kind": "shutter_split", "duration_frames": 8 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Momentum curve climbs rapidly" },
+        { "at_sec": 1.4, "desc": "Rocket icon launches upward beside peak" }
+      ],
+      "sfx_cues": [
+        { "at_word": "ninety", "kind": "chime", "gain": 0.46 }
+      ]
+    },
+    {
+      "id": "B4",
+      "style": "collage-25d",
+      "shot_size": "wide",
+      "comprehension_goal": "Contrast fast action against endless planning.",
+      "visual_metaphor": "Torn-paper cards with clock & target SVGs tilt in parallax with an ACTION > PLAN stamp.",
+      "narration": "Action beats anxiety faster than planning ever could.",
+      "camera": { "move": "pan_right", "zoom_start": 1.08, "zoom_end": 1.0, "pan_x_start": -22, "pan_x_end": 22 },
+      "transition": { "kind": "paper_tear", "duration_frames": 9 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Collage cards drop staggered in Z-depth" },
+        { "at_sec": 1.2, "desc": "ACTION BEATS PLAN badge snaps in" }
+      ],
+      "sfx_cues": [
+        { "at_word": "Action", "kind": "pop", "gain": 0.48 }
+      ]
+    },
+    {
+      "id": "B5",
+      "style": "character-acting",
+      "shot_size": "close_up",
+      "comprehension_goal": "Deliver energetic payoff with Pip celebrating flow state.",
+      "visual_metaphor": "Pip leaps excitedly in sunlit room holding glowing lightbulb while laptop glows bright teal.",
+      "narration": "Two tiny minutes turn dread into flow.",
+      "camera": { "move": "pull_out", "zoom_start": 1.48, "zoom_end": 1.32, "pan_y_start": -185, "pan_y_end": -160 },
+      "transition": { "kind": "iris_wipe", "duration_frames": 9, "cx": 0.5, "cy": 0.44 },
+      "sub_events": [
+        { "at_sec": 0.3, "desc": "Anticipation crouch into joyful eureka leap" },
+        { "at_sec": 1.1, "desc": "Lightbulb flares bright gold in hand" }
+      ],
+      "sfx_cues": [
+        { "at_word": "flow", "kind": "chime", "gain": 0.52 }
+      ]
+    }
+  ]
+}

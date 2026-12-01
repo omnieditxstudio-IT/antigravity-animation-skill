@@ -35,6 +35,15 @@
       "accent2": "#f472b6",
       "danger": "#fb7185",
       "mint": "#34d399"
+    },
+    "warm-slate": {
+      "bgDark": "#121622",
+      "bgLight": "#fffbf2",
+      "ink": "#1c1427",
+      "accent1": "#fbbf24",
+      "accent2": "#2dd4bf",
+      "danger": "#f43f5e",
+      "mint": "#34d399"
     }
   },
   "templates": {
@@ -47,6 +56,16 @@
       "style_arc": ["character-acting", "collage-25d", "sketch-notebook", "editorial-motion", "spatial-3d", "character-acting"],
       "transition_signature": ["paper_tear", "flash_cut", "shutter_split", "zoom_through", "iris_wipe"],
       "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"]
+    },
+    "stick-figure-acting": {
+      "name": "Expressive Non-Robotic Stick Figure",
+      "best_for": "Fast-paced physical comedy, What-If premises, habit/productivity explainers with articulated stick-figure acting",
+      "opener_style": "character-acting",
+      "character_look": "pip",
+      "default_palette": "warm-slate",
+      "style_arc": ["character-acting", "sketch-notebook", "editorial-motion", "spatial-3d", "collage-25d", "character-acting"],
+      "transition_signature": ["whip_pan", "shutter_split", "zoom_through", "paper_tear", "iris_wipe"],
+      "camera_signature": ["push_in", "pan_left", "pull_out", "pan_right"]
     },
     "editorial-explainer": {
       "name": "Editorial Vox & Proof",

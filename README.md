@@ -1,6 +1,6 @@
 # Antigravity Multi-Style Animation Skill Suite
 
-A composable, MIT-licensed multi-skill studio for **Antigravity / Gemini**, **Codex**, and **Claude Code** that turns scripts and ElevenLabs voiceovers into non-robotic animated explainers—blending **5 visual styles** inside one video instead of repeating a single template.
+A composable, MIT-licensed multi-skill studio by **Omniedit X Studio** for **Antigravity (`agy`)**, **Gemini CLI**, **Claude Code**, and **Codex**—turning scripts and ElevenLabs voiceovers into non-robotic animated explainers that blend **5 visual styles** (including expressive IK stick figures) inside one video.
 
 ---
 
@@ -16,13 +16,29 @@ A composable, MIT-licensed multi-skill studio for **Antigravity / Gemini**, **Co
 
 > **[Watch / Download Full MP4 with ElevenLabs Audio & SFX (20.4 MB)](docs/showcase/midnight_cringe_60s.mp4)** · [Project Source (`examples/midnight-cringe-60s`)](examples/midnight-cringe-60s/beats.json)
 
-| Hook (`character-acting`) | Flashback (`collage-25d`) | Reaction (`character-acting`) | Data (`editorial-motion`) | Push (`character-acting`) | Separation (`spatial-3d`) |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/showcase/frames/demo2_b1_hook.jpg" width="140" /> | <img src="docs/showcase/frames/demo2_b2_polaroid.jpg" width="140" /> | <img src="docs/showcase/frames/demo2_b3_blush.jpg" width="140" /> | <img src="docs/showcase/frames/demo2_b8_chart.jpg" width="140" /> | <img src="docs/showcase/frames/demo2_b10_push.jpg" width="140" /> | <img src="docs/showcase/frames/demo2_b11_3d.jpg" width="140" /> |
+| Flashback (`collage-25d`) | Data (`editorial-motion`) | IK Push (`character-acting`) | Separation (`spatial-3d`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/showcase/frames/demo2_b2_polaroid.jpg" width="160" /> | <img src="docs/showcase/frames/demo2_b8_chart.jpg" width="160" /> | <img src="docs/showcase/frames/demo2_b10_push.jpg" width="160" /> | <img src="docs/showcase/frames/demo2_b11_3d.jpg" width="160" /> |
 
 ---
 
-### 2. *The Attention Trap* (`14.3s`, `1080x1920`, Pure Code Multi-Style Benchmark)
+### 2. *The 2-Minute Rule* (`11.9s`, `1080x1920`, Non-Robotic Stick Figure + Props + SVG Assets)
+
+<p align="center">
+  <img src="docs/showcase/demo3_preview.gif" alt="Stick Figure Demo Preview" width="260" />
+</p>
+
+<video src="docs/showcase/stick_figure_demo.mp4" controls width="280"></video>
+
+> **[Watch / Download Full MP4 with Audio & SFX (5.2 MB)](docs/showcase/stick_figure_demo.mp4)** · [Project Source (`examples/stick-figure-demo`)](examples/stick-figure-demo/beats.json)
+
+| Freeze (`stick-expressive`) | Timer (`sketch-notebook`) | Rocket (`editorial-motion`) | Eureka (`stick-expressive`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/showcase/frames/demo3_b1_pip_laptop.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b2_stopwatch.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b3_rocket.jpg" width="160" /> | <img src="docs/showcase/frames/demo3_b5_lightbulb.jpg" width="160" /> |
+
+---
+
+### 3. *The Attention Trap* (`14.3s`, `1080x1920`, Pure Code Multi-Style Benchmark)
 
 <p align="center">
   <img src="docs/showcase/demo1_preview.gif" alt="Attention Trap 14s Preview" width="260" />
@@ -32,21 +48,22 @@ A composable, MIT-licensed multi-skill studio for **Antigravity / Gemini**, **Co
 
 > **[Watch / Download Full MP4 with Audio & SFX (6.4 MB)](docs/showcase/attention_trap_demo.mp4)** · [Project Source (`examples/attention-trap-demo`)](examples/attention-trap-demo/beats.json)
 
-| Character Acting | Sketch Notebook | Editorial Motion | 2.5D Torn Collage | Spatial 3D |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/showcase/frames/demo1_b1_character.jpg" width="150" /> | <img src="docs/showcase/frames/demo1_b2_sketch.jpg" width="150" /> | <img src="docs/showcase/frames/demo1_b3_editorial.jpg" width="150" /> | <img src="docs/showcase/frames/demo1_b4_collage.jpg" width="150" /> | <img src="docs/showcase/frames/demo1_b5_spatial3d.jpg" width="150" /> |
+| Phone Hook (`editorial` Rig) | Split Cards (`collage-25d`) |
+| :---: | :---: |
+| <img src="docs/showcase/frames/demo1_b1_character.jpg" width="165" /> | <img src="docs/showcase/frames/demo1_b4_collage.jpg" width="165" /> |
 
 ---
 
-## Included Composable Skills
+## Included Composable Skills & Assets
 
-| Skill | Role |
+| Skill / Resource | Role |
 | :--- | :--- |
 | [`kinetic-story-director`](skills/kinetic-story-director/SKILL.md) | Orchestrator, multi-style beat planner, MIT physics/camera engine & pipeline scripts |
 | [`elevenlabs-sound-director`](skills/elevenlabs-sound-director/SKILL.md) | ElevenLabs `with-timestamps` or `--input-audio` sync, pause trimming, DSP SFX, `-14 LUFS` mix |
-| [`character-acting-2d`](skills/character-acting-2d/SKILL.md) | Grounded 2-bone IK limbs, `yaw` turns, squash/anticipation, blink-swaps, prop grips |
+| [`character-acting-2d`](skills/character-acting-2d/SKILL.md) | Grounded 2-bone IK limbs, `yaw` turns, squash/anticipation, `stick-expressive` & prop grips |
 | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) | `editorial-motion`, `sketch-notebook`, `collage-25d` (with AI cutouts), and `spatial-3d` |
 | [`visual-motion-critic`](skills/visual-motion-critic/SKILL.md) | Storyboard + motion-flipbook contact sheets and FFmpeg freeze/black QA gates |
+| [`props.js`](skills/kinetic-story-director/engine/core/props.js) + [`assets/props/`](skills/kinetic-story-director/assets/props/rocket.svg) | Animated lightbulb, laptop, mug, stopwatch, hourglass, speech bubbles & shared SVG props |
 
 ---
 
@@ -70,10 +87,11 @@ Every completed render is cached in a local SQLite database (`~/.kinetic-studio/
 
 | Template ID | Opener Style | Best For |
 | :--- | :--- | :--- |
-| `character-story` | `character-acting` | Personal hooks, psychology, habits, comedy & callbacks |
-| `editorial-explainer` | `collage-25d` | History, business breakdowns, viral essays & comparisons |
-| `blueprint-breakdown` | `sketch-notebook` | Science, engineering, mechanisms & AI/code explainers |
-| `kinetic-3d-hook` | `spatial-3d` | High-retention curiosity hooks & architecture/scale reveals |
+| `character-story` | `character-acting` (`leo`) | Personal hooks, psychology, habits, comedy & callbacks |
+| `stick-figure-acting` | `character-acting` (`pip`) | Expressive stick-figure comedy, What-If & habit explainers |
+| `editorial-explainer` | `collage-25d` (`aria`) | History, business breakdowns, viral essays & comparisons |
+| `blueprint-breakdown` | `sketch-notebook` (`sketch`) | Science, engineering, mechanisms & AI/code explainers |
+| `kinetic-3d-hook` | `spatial-3d` (`aria`) | High-retention curiosity hooks & architecture/scale reveals |
 
 ---
 
@@ -81,14 +99,14 @@ Every completed render is cached in a local SQLite database (`~/.kinetic-studio/
 
 ### 1. Pick or Auto-Rotate a Template
 ```bash
-# Optional: see available templates or what is fresh vs on temporary cooldown
+# Optional: list all 5 templates or check what is fresh vs on temporary cooldown
 python skills/kinetic-story-director/scripts/init_project.py --list-templates
 python skills/kinetic-story-director/scripts/history_db.py suggest
 
-# Scaffold with automatic variety rotation (or pass --template editorial-explainer)
+# Scaffold with automatic variety rotation (or pass --template stick-figure-acting)
 python skills/kinetic-story-director/scripts/init_project.py my-video --template auto --ratio 9:16
 ```
-Edit `my-video/beats.json` (script + beat styles) and `my-video/scenes.js` (per-beat visuals using `/engine/core/*`).
+Edit `my-video/beats.json` (script + beat styles) and `my-video/scenes.js` (per-beat visuals using `/engine/core/*` and `/shared-assets/props/*.svg`).
 
 ### 2. Sync Voiceover & Build Timeline
 Choose **one** audio source:
@@ -124,4 +142,4 @@ python -m unittest discover -s tests -v
 ---
 
 ## License
-[MIT](LICENSE)
+[MIT](LICENSE) — Built by **Omniedit X Studio**

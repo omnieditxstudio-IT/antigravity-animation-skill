@@ -211,7 +211,8 @@
       const assets = {};
       if (timeline.assets) {
         for (const [key, relPath] of Object.entries(timeline.assets)) {
-          assets[key] = await loadImage(`${base}${relPath}`);
+          const assetUrl = relPath.startsWith('/') ? relPath : `${base}${relPath}`;
+          assets[key] = await loadImage(assetUrl);
         }
       }
 

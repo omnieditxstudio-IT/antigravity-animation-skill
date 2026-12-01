@@ -22,13 +22,14 @@ from playwright.sync_api import sync_playwright
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 ENGINE_DIR = SKILL_ROOT / "engine"
+SHARED_ASSETS_DIR = SKILL_ROOT / "assets"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import history_db  # noqa: E402
 
 
 class DualRootHandler(http.server.SimpleHTTPRequestHandler):
-    """Serve `/engine/*` from skill engine dir and `/project/*` from active project dir."""
+    """Serve `/engine/*`, `/shared-assets/*`, and `/project/*` from active project dir."""
 
     def __init__(self, *args, engine_dir: Path, project_dir: Path, **kwargs):
         self.engine_dir = engine_dir
@@ -40,6 +41,9 @@ class DualRootHandler(http.server.SimpleHTTPRequestHandler):
         if clean.startswith("/engine/"):
             rel = clean[len("/engine/"):]
             return str((self.engine_dir / rel).resolve())
+        if clean.startswith("/shared-assets/"):
+            rel = clean[len("/shared-assets/"):]
+            return str((SHARED_ASSETS_DIR / rel).resolve())
         if clean.startswith("/project/"):
             rel = clean[len("/project/"):]
             return str((self.project_dir / rel).resolve())

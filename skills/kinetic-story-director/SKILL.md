@@ -35,7 +35,7 @@ When invoked with a topic, script, or voiceover file:
    ```bash
    python "<SKILL_DIR>/scripts/history_db.py" suggest
    ```
-   Offer/apply one of the 4 built-in templates (`character-story`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
+   Offer/apply one of the 5 built-in templates (`character-story`, `stick-figure-acting`, `editorial-explainer`, `blueprint-breakdown`, `kinetic-3d-hook`) or default to the fresh auto-recommended template (`--template auto`) unless the user requests a specific one.
 3. **Preserve Supplied Voiceover:** If a user-supplied `.mp3`/`.wav` voiceover exists in the project folder, align it with `--input-audio "<file>"` rather than regenerating narration.
 
 ### 1. Scaffold Project
