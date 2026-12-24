@@ -3,9 +3,10 @@
  * Styles: `character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, `spatial-3d`.
  */
 
-import { clamp, EASING, lerp, seededRnd, spring, SPRING_PRESETS } from './math.js';
+import { clamp, cutTheCurveOffset, EASING, lerp, seededRnd, spring, SPRING_PRESETS, stagger } from './math.js';
 import { colorWithAlpha, drawHalftoneOverlay } from './lighting.js';
 import { drawRoughArrow, drawRoughEllipse, drawRoughLine, drawRoughRect } from './rough.js';
+import { drawDocumentaryMap, MAP_THEMES } from './maps.js';
 
 export const STYLE_IDS = [
   'character-acting',
@@ -13,7 +14,10 @@ export const STYLE_IDS = [
   'sketch-notebook',
   'collage-25d',
   'spatial-3d',
+  'documentary-map',
 ];
+
+export { drawDocumentaryMap, MAP_THEMES };
 
 /** Draw rounded rectangle helper with optional shadow and border. */
 export function drawRoundedBox(ctx, x, y, w, h, r = 16, opts = {}) {
@@ -485,6 +489,282 @@ export function drawDocumentaryStage(ctx, w, h, tSec, opts = {}) {
     horizonY,
     projectorLight: { x: w * 0.44, y: h * 0.36, r: Math.max(w, h) * 0.56, color: accent, glowAlpha: 0.16 },
   };
+}
+
+/** Investigative evidence-wall stage: tactical grid, red connector string & spotlight. */
+export function drawEvidenceWallStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    bgTop = '#12151c',
+    bgBot = '#0b0e14',
+    accent = '#ef4444',
+    amber = '#f59e0b',
+    horizonY = h * 0.72,
+    caseTag = 'CASE FILE',
+  } = opts;
+
+  ctx.save();
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, bgTop);
+  bg.addColorStop(1, bgBot);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.045)';
+  ctx.lineWidth = 1;
+  const step = 68;
+  for (let x = 0; x < w; x += step) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = 0; y < h; y += step) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  const p1 = { x: w * 0.18, y: h * 0.24 };
+  const p2 = { x: w * 0.82, y: h * 0.34 };
+  ctx.strokeStyle = colorWithAlpha(accent, 0.55);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.quadraticCurveTo(w * 0.5, h * 0.37, p2.x, p2.y);
+  ctx.stroke();
+  for (const pt of [p1, p2]) {
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const spot = ctx.createRadialGradient(w * 0.5, h * 0.28, 30, w * 0.5, h * 0.42, w * 0.68);
+  spot.addColorStop(0, colorWithAlpha(amber, 0.16));
+  spot.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, w, h);
+
+  if (caseTag) {
+    ctx.fillStyle = colorWithAlpha(accent, 0.2);
+    ctx.strokeStyle = colorWithAlpha(accent, 0.7);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(w * 0.07, 48, 170, 34, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = '700 15px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(caseTag.toUpperCase(), w * 0.07 + 85, 65);
+  }
+  ctx.restore();
+
+  return {
+    horizonY,
+    lampLight: { x: w * 0.5, y: h * 0.28, r: w * 0.6, color: amber, glowAlpha: 0.16 },
+  };
+}
+
+/** Deep science/physics cosmos stage with perspective coordinate plane & orbital arc. */
+export function drawCosmosStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    skyTop = '#050814',
+    skyBot = '#0b152a',
+    accent = '#14b8a6',
+    gold = '#facc15',
+    horizonY = h * 0.68,
+  } = opts;
+
+  ctx.save();
+  const sg = ctx.createLinearGradient(0, 0, 0, h);
+  sg.addColorStop(0, skyTop);
+  sg.addColorStop(1, skyBot);
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = colorWithAlpha(accent, 0.18);
+  ctx.lineWidth = 1.5;
+  const cx = w * 0.5;
+  for (let i = -7; i <= 7; i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx + i * 52, horizonY);
+    ctx.lineTo(cx + i * 230, h);
+    ctx.stroke();
+  }
+  for (let r = 0; r < 6; r++) {
+    const yy = horizonY + Math.pow(r / 5, 1.7) * (h - horizonY);
+    ctx.beginPath();
+    ctx.moveTo(0, yy);
+    ctx.lineTo(w, yy);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = colorWithAlpha(gold, 0.18);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(cx, h * 0.42, w * 0.38, h * 0.12, -0.15, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  return {
+    horizonY,
+    projectorLight: { x: cx, y: h * 0.35, r: w * 0.58, color: accent, glowAlpha: 0.16 },
+  };
+}
+
+/** Sleek product-launch hardware/UI stage with glass halo and reflective deck. */
+export function drawProductStage(ctx, w, h, tSec, opts = {}) {
+  const {
+    bgTop = '#07080d',
+    bgBot = '#111524',
+    accent = '#6366f1',
+    cyan = '#22d3ee',
+    horizonY = h * 0.72,
+  } = opts;
+
+  ctx.save();
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, bgTop);
+  bg.addColorStop(1, bgBot);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const halo = ctx.createRadialGradient(w * 0.5, h * 0.42, 40, w * 0.5, h * 0.42, w * 0.56);
+  halo.addColorStop(0, colorWithAlpha(accent, 0.24));
+  halo.addColorStop(0.55, colorWithAlpha(cyan, 0.08));
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+  ctx.strokeStyle = colorWithAlpha(cyan, 0.22);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.1, horizonY);
+  ctx.lineTo(w * 0.9, horizonY);
+  ctx.stroke();
+  ctx.restore();
+
+  return {
+    horizonY,
+    projectorLight: { x: w * 0.5, y: h * 0.40, r: w * 0.55, color: accent, glowAlpha: 0.20 },
+  };
+}
+
+/** High-comprehension 2-to-4 step causal/mechanism pipeline with animated arrow links. */
+export function drawStepFlowDiagram(ctx, x, y, w, h, steps, progress = 1, opts = {}) {
+  const items = Array.isArray(steps) && steps.length ? steps.slice(0, 4) : ['CAUSE', 'MECHANISM', 'RESULT'];
+  const {
+    fill = '#182235',
+    activeFill = '#1e293b',
+    accent = '#38bdf8',
+    textColor = '#f8fafc',
+    vertical = w < h * 1.1,
+  } = opts;
+  const p = clamp(progress, 0, 1);
+  const n = items.length;
+
+  ctx.save();
+  const gap = vertical ? 34 : 38;
+  const boxW = vertical ? w : (w - gap * (n - 1)) / n;
+  const boxH = vertical ? (h - gap * (n - 1)) / n : h;
+
+  for (let i = 0; i < n; i++) {
+    const startP = i / n;
+    const localP = clamp((p - startP * 0.72) / 0.34, 0, 1);
+    if (localP <= 0) continue;
+    const pop = spring(localP * 0.65, SPRING_PRESETS.snappy);
+
+    const bx = vertical ? x : x + i * (boxW + gap);
+    const by = vertical ? y + i * (boxH + gap) : y;
+    const isLast = i === n - 1 && localP > 0.7;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(localP * 1.4, 0, 1);
+    ctx.translate(bx + boxW * 0.5, by + boxH * 0.5);
+    ctx.scale(lerp(0.86, 1, pop), lerp(0.86, 1, pop));
+    ctx.translate(-boxW * 0.5, -boxH * 0.5);
+
+    drawRoundedBox(ctx, 0, 0, boxW, boxH, 16, {
+      fill: isLast ? activeFill : fill,
+      stroke: isLast ? accent : colorWithAlpha(accent, 0.45),
+      lineWidth: isLast ? 4 : 2.5,
+      shadow: { blur: 20, dy: 8, color: 'rgba(0,0,0,0.34)' },
+    });
+
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(34, boxH * 0.5, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#09111f';
+    ctx.font = '800 18px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), 34, boxH * 0.5 + 1);
+
+    ctx.fillStyle = textColor;
+    ctx.font = `700 ${Math.min(30, Math.max(20, Math.round(boxH * 0.25)))}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(String(items[i]).slice(0, 26), 66, boxH * 0.5);
+    ctx.restore();
+
+    if (i < n - 1) {
+      const ap = clamp((p - (i + 0.45) / n * 0.72) / 0.25, 0, 1);
+      if (ap > 0) {
+        if (vertical) {
+          drawRoughArrow(ctx, bx + boxW * 0.5, by + boxH + 4, bx + boxW * 0.5, by + boxH + gap - 4, {
+            stroke: accent, lineWidth: 4, progress: ap, seed: 100 + i,
+          });
+        } else {
+          drawRoughArrow(ctx, bx + boxW + 4, by + boxH * 0.5, bx + boxW + gap - 4, by + boxH * 0.5, {
+            stroke: accent, lineWidth: 4, progress: ap, seed: 100 + i,
+          });
+        }
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/** Crisp metric / year / KPI spotlight card for instant visual proof. */
+export function drawStatSpotlightCard(ctx, x, y, w, h, valueStr, labelStr, progress = 1, opts = {}) {
+  const {
+    fill = '#111827',
+    accent = '#fbbf24',
+    textColor = '#ffffff',
+    subColor = '#cbd5e1',
+  } = opts;
+  const p = clamp(progress, 0, 1);
+  if (p <= 0) return;
+  const pop = spring(p * 0.75, SPRING_PRESETS.snappy);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+  ctx.translate(x + w * 0.5, y + h * 0.5);
+  ctx.scale(lerp(0.82, 1, pop), lerp(0.82, 1, pop));
+  ctx.translate(-w * 0.5, -h * 0.5);
+
+  drawRoundedBox(ctx, 0, 0, w, h, 22, {
+    fill,
+    stroke: accent,
+    lineWidth: 3.5,
+    shadow: { blur: 28, dy: 12, color: 'rgba(0,0,0,0.42)' },
+  });
+
+  ctx.fillStyle = accent;
+  ctx.font = `900 ${Math.min(110, Math.round(h * 0.44))}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(valueStr), w * 0.5, h * 0.40);
+
+  ctx.fillStyle = subColor || textColor;
+  ctx.font = `700 ${Math.min(30, Math.round(h * 0.14))}px Inter, system-ui, sans-serif`;
+  ctx.fillText(String(labelStr).toUpperCase(), w * 0.5, h * 0.76);
+  ctx.restore();
 }
 
 /** Animated documentary lower-third nameplate / context callout (safe-zone aware). */
@@ -1172,4 +1452,376 @@ export function drawCaptions(ctx, w, h, phrase, opts = {}) {
     cursorX += wordW + gap;
   }
   ctx.restore();
+}
+
+// ============================================================================
+// NON-ROBOTIC REUSABLE COMPONENT KIT (UI Windows, Radial Gauges, Chalkboard, Collage)
+// ============================================================================
+
+const STUDIO_FONT_UI = '"Nirmala UI", "Noto Sans Bengali", Inter, "Segoe UI", system-ui, sans-serif';
+
+/** Zoom-safe top banner with pill eyebrow + crisp Unicode headline (keeps y >= 124 clear of push-in crops). */
+export function drawSafeTopBanner(ctx, w, text, sub = '', progress = 1, opts = {}) {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.02 || !text) return;
+  const {
+    y = 126,
+    color = '#f8fafc',
+    accent = '#fbbf24',
+    pillBg = 'rgba(15, 23, 42, 0.88)',
+    fontSize = 52,
+  } = opts;
+  const slide = cutTheCurveOffset(p, 44, 'up');
+  ctx.save();
+  ctx.globalAlpha = clamp(p * 1.4, 0, 1);
+  ctx.translate(slide.x, slide.y);
+  if (sub) {
+    ctx.font = `800 20px ${STUDIO_FONT_UI}`;
+    const sw = ctx.measureText(sub).width + 38;
+    drawRoundedBox(ctx, w * 0.5 - sw * 0.5, y - 64, sw, 32, 16, {
+      fill: pillBg,
+      stroke: colorWithAlpha(accent, 0.72),
+      lineWidth: 2,
+    });
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sub, w * 0.5, y - 48);
+  }
+  ctx.fillStyle = color;
+  ctx.font = `900 ${fontSize}px ${STUDIO_FONT_UI}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w * 0.5, y + (sub ? 22 : 0));
+  ctx.restore();
+}
+
+/** Glassmorphic product / workflow / chat window card with live animated progress bar. */
+export function drawAppWindowCard(ctx, x, y, w, h, opts = {}) {
+  const {
+    title = 'WORKFLOW CONSOLE',
+    badge = 'LIVE',
+    rows = [],
+    accent = '#38bdf8',
+    bg = 'rgba(15, 23, 42, 0.94)',
+    progress = 1,
+    tSec = 0,
+    liveProgress = null,
+  } = opts;
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.02) return;
+  const sp = spring(p * 0.85, SPRING_PRESETS.snappy);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+  ctx.translate(x + w * 0.5, y + h * 0.5 + (1 - sp) * 44);
+  ctx.scale(lerp(0.88, 1, sp), lerp(0.88, 1, sp));
+  ctx.translate(-w * 0.5, -h * 0.5);
+
+  drawRoundedBox(ctx, 0, 0, w, h, 24, {
+    fill: bg,
+    stroke: accent,
+    lineWidth: 3.5,
+    shadow: { blur: 32, dy: 14, color: 'rgba(0, 0, 0, 0.45)' },
+  });
+
+  // Window chrome dots + title + badge
+  ['#f43f5e', '#f59e0b', '#10b981'].forEach((dc, i) => {
+    ctx.fillStyle = dc;
+    ctx.beginPath();
+    ctx.arc(34 + i * 24, 34, 7, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = `800 22px ${STUDIO_FONT_UI}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 118, 35);
+
+  if (badge) {
+    ctx.font = `800 18px ${STUDIO_FONT_UI}`;
+    const bw = Math.max(76, ctx.measureText(badge).width + 28);
+    drawRoundedBox(ctx, w - bw - 22, 18, bw, 32, 16, {
+      fill: colorWithAlpha(accent, 0.2),
+      stroke: accent,
+      lineWidth: 1.5,
+    });
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.fillText(badge, w - bw * 0.5 - 22, 35);
+  }
+
+  // Divider
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(20, 64);
+  ctx.lineTo(w - 20, 64);
+  ctx.stroke();
+
+  // Animated content rows
+  const rowList = rows.length ? rows : [
+    { label: 'Step 1 · Input Signal', stat: 'Active', color: accent },
+    { label: 'Step 2 · Processing', stat: '94%', color: '#10b981' },
+  ];
+  const availH = h - 122;
+  const rowH = Math.min(92, Math.max(58, (availH - (rowList.length - 1) * 14) / rowList.length));
+
+  rowList.forEach((row, idx) => {
+    const ry = 82 + idx * (rowH + 14);
+    const rCol = row.color || accent;
+    const rp = clamp((p - idx * 0.14) / 0.45);
+    if (rp <= 0.02) return;
+    ctx.save();
+    ctx.globalAlpha = clamp(rp * 1.4, 0, 1);
+    drawRoundedBox(ctx, 26, ry, w - 52, rowH, 14, {
+      fill: row.active ? colorWithAlpha(rCol, 0.16) : 'rgba(30, 41, 59, 0.85)',
+      stroke: row.active ? rCol : 'rgba(148, 163, 184, 0.28)',
+      lineWidth: row.active ? 2.5 : 1.5,
+    });
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 26px ${STUDIO_FONT_UI}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(row.label || '', 48, ry + rowH * 0.5);
+
+    if (row.stat) {
+      ctx.fillStyle = rCol;
+      ctx.font = `900 24px ${STUDIO_FONT_UI}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(row.stat, w - 48, ry + rowH * 0.5);
+    }
+    ctx.restore();
+  });
+
+  // Bottom continuous progress / telemetry bar (prevents static tail freeze)
+  const barP = liveProgress != null ? clamp(liveProgress, 0.06, 1) : (0.28 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * 1.8)));
+  drawRoundedBox(ctx, 26, h - 30, w - 52, 10, 5, { fill: 'rgba(148, 163, 184, 0.22)' });
+  drawRoundedBox(ctx, 26, h - 30, Math.max(12, (w - 52) * barP), 10, 5, { fill: accent });
+  ctx.restore();
+}
+
+/** Precision circular radial gauge / optical aperture card (non-robotic replacement for spinning 3D boxes). */
+export function drawRadialGaugeCard(ctx, cx, cy, radius = 112, pct = 0.75, opts = {}) {
+  const {
+    color = '#fbbf24',
+    label = 'SIGNAL',
+    valueText = '',
+    subText = '',
+    tSec = 0,
+    cardBg = 'rgba(15, 23, 42, 0.92)',
+    showCard = true,
+  } = opts;
+  const fillP = clamp(pct, 0.02, 1);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (showCard) {
+    const cw = radius * 3.2;
+    const ch = radius * 3.4;
+    drawRoundedBox(ctx, -cw * 0.5, -ch * 0.5, cw, ch, 26, {
+      fill: cardBg,
+      stroke: colorWithAlpha(color, 0.72),
+      lineWidth: 3.5,
+      shadow: { blur: 30, dy: 14, color: colorWithAlpha(color, 0.24) },
+    });
+  }
+
+  // Outer rotating optical tick ring
+  ctx.save();
+  ctx.rotate(tSec * 0.45);
+  ctx.strokeStyle = colorWithAlpha(color, 0.28);
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([8, 12]);
+  ctx.beginPath();
+  ctx.arc(0, -14, radius + 20, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Track + glowing progress arc
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 16;
+  ctx.beginPath();
+  ctx.arc(0, -14, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  ctx.shadowColor = colorWithAlpha(color, 0.48);
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.arc(0, -14, radius, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * fillP);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 ${Math.round(radius * 0.34)}px ${STUDIO_FONT_UI}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(valueText || `${Math.round(fillP * 100)}%`, 0, -24);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = `800 ${Math.round(radius * 0.20)}px ${STUDIO_FONT_UI}`;
+  ctx.fillText(label, 0, 14);
+
+  if (subText) {
+    ctx.fillStyle = color;
+    ctx.font = `800 ${Math.round(radius * 0.22)}px ${STUDIO_FONT_UI}`;
+    ctx.fillText(subText, 0, radius + 36);
+  }
+  ctx.restore();
+}
+
+/** Tactile dark-slate chalkboard stage with subtle chalk haze and wooden ledge (bridges brief2mp4 chalkboard look). */
+export function drawChalkboardBackdrop(ctx, w, h, tSec = 0, opts = {}) {
+  const { bgTop = '#182722', bgBot = '#0f1b17', accent = '#facc15' } = opts;
+  ctx.save();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, bgTop);
+  grad.addColorStop(1, bgBot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Chalk dust smudges (deterministic soft ellipses)
+  for (let i = 0; i < 12; i++) {
+    const sx = seededRnd(91, i * 2) * w;
+    const sy = seededRnd(91, i * 2 + 1) * (h * 0.85);
+    const rx = 90 + seededRnd(92, i) * 180;
+    const ry = 35 + seededRnd(93, i) * 75;
+    const g = ctx.createRadialGradient(sx, sy, 4, sx, sy, rx);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.035)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle chalk grid ticks
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+  ctx.lineWidth = 1;
+  for (let x = 80; x < w; x += 80) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h - 38);
+    ctx.stroke();
+  }
+
+  // Wooden chalk tray along bottom edge
+  const trayH = 34;
+  ctx.fillStyle = '#5c3d28';
+  ctx.fillRect(0, h - trayH, w, trayH);
+  ctx.fillStyle = '#7c5337';
+  ctx.fillRect(0, h - trayH, w, 6);
+  // Two resting chalk sticks
+  drawRoundedBox(ctx, w * 0.16, h - trayH - 7, 54, 10, 4, { fill: '#f8fafc' });
+  drawRoundedBox(ctx, w * 0.21, h - trayH - 7, 42, 10, 4, { fill: accent });
+  ctx.restore();
+  return { horizonY: h - trayH };
+}
+
+/** Multi-card 2.5D pinned collage board with tape strips, pins, and animated dashed evidence threads. */
+export function drawPinnedCollageGrid(ctx, w, h, items = [], localT = 1, opts = {}) {
+  const { accent = '#fbbf24', centerLabel = '', tSec = localT } = opts;
+  const list = items.length ? items.slice(0, 4) : [
+    { title: 'CLUE 01', sub: 'Primary source', color: '#38bdf8' },
+    { title: 'CLUE 02', sub: 'Pattern shift', color: '#f59e0b' },
+    { title: 'CLUE 03', sub: 'Hidden link', color: '#10b981' },
+  ];
+  const isPortrait = h > w;
+  const positions = isPortrait
+    ? [
+      { x: w * 0.5, y: h * 0.30, rot: -3.5 },
+      { x: w * 0.5, y: h * 0.50, rot: 2.8 },
+      { x: w * 0.5, y: h * 0.70, rot: -2.2 },
+      { x: w * 0.5, y: h * 0.84, rot: 3.0 },
+    ]
+    : list.length <= 3
+      ? [
+        { x: w * 0.22, y: h * 0.52, rot: -4.2 },
+        { x: w * 0.50, y: h * 0.46, rot: 1.8 },
+        { x: w * 0.78, y: h * 0.54, rot: 4.0 },
+      ]
+      : [
+        { x: w * 0.24, y: h * 0.36, rot: -5.0 },
+        { x: w * 0.76, y: h * 0.36, rot: 5.0 },
+        { x: w * 0.24, y: h * 0.70, rot: 3.5 },
+        { x: w * 0.76, y: h * 0.70, rot: -4.2 },
+      ];
+
+  // Animated dashed connection strings between pins
+  ctx.save();
+  ctx.strokeStyle = colorWithAlpha(accent, 0.55);
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 8]);
+  ctx.lineDashOffset = -tSec * 26;
+  ctx.beginPath();
+  for (let i = 0; i < list.length - 1; i++) {
+    const a = positions[i];
+    const b = positions[i + 1];
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  const cw = isPortrait ? w * 0.74 : (list.length <= 3 ? 430 : 410);
+  const ch = isPortrait ? 210 : 215;
+
+  list.forEach((item, idx) => {
+    const p = stagger(localT, idx, 0.16, 0.5);
+    if (p <= 0.02) return;
+    const sp = spring(p * 0.85, SPRING_PRESETS.snappy);
+    const pos = positions[idx];
+    const col = item.color || accent;
+    ctx.save();
+    ctx.globalAlpha = clamp(p * 1.5);
+    ctx.translate(pos.x, pos.y + (1 - sp) * 48);
+    ctx.rotate((pos.rot * Math.PI) / 180);
+    ctx.scale(lerp(0.84, 1, sp), lerp(0.84, 1, sp));
+    drawRoundedBox(ctx, -cw * 0.5, -ch * 0.5, cw, ch, 14, {
+      fill: '#f8fafc',
+      stroke: colorWithAlpha(col, 0.55),
+      lineWidth: 2.5,
+      shadow: { blur: 26, dy: 12, color: 'rgba(0, 0, 0, 0.42)' },
+    });
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.44)';
+    ctx.fillRect(-48, -ch * 0.5 - 11, 96, 22);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(0, -ch * 0.5 + 26, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `900 32px ${STUDIO_FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.title || `ITEM ${idx + 1}`, 0, -4);
+    if (item.sub) {
+      ctx.fillStyle = '#475569';
+      ctx.font = `700 22px ${STUDIO_FONT_UI}`;
+      ctx.fillText(item.sub, 0, 38);
+    }
+    ctx.restore();
+  });
+
+  if (centerLabel && !isPortrait && list.length >= 4) {
+    const cp = spring(clamp(localT / 0.65) * 0.85, SPRING_PRESETS.bouncy);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.53);
+    ctx.scale(lerp(0.82, 1, cp), lerp(0.82, 1, cp));
+    drawRoundedBox(ctx, -185, -72, 370, 144, 24, {
+      fill: '#0f172a',
+      stroke: accent,
+      lineWidth: 4,
+      shadow: { blur: 30, dy: 12, color: colorWithAlpha(accent, 0.35) },
+    });
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 34px ${STUDIO_FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(centerLabel, 0, 2);
+    ctx.restore();
+  }
 }

@@ -3,10 +3,20 @@
  * 7-frame decaying impact kicks, Z-depth parallax transforms, and 9:16 / 16:9 safe zones.
  */
 
-import { clamp, EASING, lerp, organicDrift } from './math.js';
+import { cameraTrajectory, clamp, EASING, lerp, organicDrift } from './math.js';
 
 export const DESIGN_W = 1920;
 export const DESIGN_H = 1080;
+
+const TRAJECTORY_MOVES = new Set([
+  'rack_push',
+  'orbit_arc',
+  'crane_up',
+  'pedestal_up',
+  'crane_down',
+  'dutch_tilt',
+  'whip_pan',
+]);
 
 export class CameraRig {
   constructor(width = 1080, height = 1920) {
@@ -17,29 +27,51 @@ export class CameraRig {
 
   /**
    * Compute world-to-screen camera state for a beat.
-   * Ensures NO frame hold ever freezes completely by adding subtle living push-in creep.
+   * Wires named cinema trajectories from math.js and applies subtle continuous
+   * living micro-drift so ease-out tails never stall FFmpeg freezedetect.
    */
   resolveBeatCamera(beatState, globalFrame) {
-    const { beat, localT, duration, progress } = beatState;
+    const { beat, localT, progress } = beatState;
     const cam = beat.camera || {};
     const move = cam.move || 'push_in';
-    const baseZoom = cam.zoom_start ?? (this.isPortrait ? 1.15 : 1.0);
-    const endZoom = cam.zoom_end ?? (move === 'pull_out' ? baseZoom * 0.90 : baseZoom * 1.08);
-    const panX0 = cam.pan_x_start ?? 0;
-    const panX1 = cam.pan_x_end ?? (move === 'pan_left' ? -60 : move === 'pan_right' ? 60 : 0);
-    const panY0 = cam.pan_y_start ?? 0;
-    const panY1 = cam.pan_y_end ?? (move === 'tilt_up' ? -45 : move === 'tilt_down' ? 45 : 0);
-    const rollDeg = cam.roll_deg ?? 0;
-
-    // Anti-robotic easing: camera glides smoothly rather than moving linearly.
     const u = EASING.travelBalanced(progress);
 
-    // Living micro-creep ensures even "hold" beats stay perceptually alive.
-    const creep = (localT * 0.012);
-    let zoom = lerp(baseZoom, endZoom, u) + (move === 'hold' ? creep * 0.4 : 0);
-    let x = lerp(panX0, panX1, u);
-    let y = lerp(panY0, panY1, u);
-    let roll = lerp(0, rollDeg, u);
+    let zoom;
+    let x;
+    let y;
+    let roll;
+
+    if (TRAJECTORY_MOVES.has(move)) {
+      const traj = cameraTrajectory(progress, move, cam.intensity ?? 1);
+      const baseScale = this.isPortrait ? 1.12 : 1.0;
+      const z0 = cam.zoom_start ?? baseScale;
+      const z1 = cam.zoom_end ?? (baseScale * traj.scale);
+      zoom = cam.zoom_start != null && cam.zoom_end != null
+        ? lerp(z0, z1, move === 'rack_push' ? EASING.expoOut(clamp(progress, 0, 1)) : u)
+        : baseScale * traj.scale;
+      x = (cam.pan_x_start != null || cam.pan_x_end != null)
+        ? lerp(cam.pan_x_start ?? 0, cam.pan_x_end ?? 0, u)
+        : traj.tx;
+      y = (cam.pan_y_start != null || cam.pan_y_end != null)
+        ? lerp(cam.pan_y_start ?? 0, cam.pan_y_end ?? 0, u)
+        : traj.ty;
+      roll = cam.roll_deg != null ? lerp(0, cam.roll_deg, u) : traj.rotDeg;
+    } else {
+      const baseZoom = cam.zoom_start ?? (this.isPortrait ? 1.15 : 1.0);
+      const endZoom = cam.zoom_end ?? (move === 'pull_out' ? baseZoom * 0.90 : baseZoom * 1.08);
+      const panX0 = cam.pan_x_start ?? 0;
+      const panX1 = cam.pan_x_end ?? (move === 'pan_left' ? -60 : move === 'pan_right' ? 60 : 0);
+      const panY0 = cam.pan_y_start ?? 0;
+      const panY1 = cam.pan_y_end ?? (move === 'tilt_up' ? -45 : move === 'tilt_down' ? 45 : 0);
+      const rollDeg = cam.roll_deg ?? 0;
+      zoom = lerp(baseZoom, endZoom, u);
+      x = lerp(panX0, panX1, u);
+      y = lerp(panY0, panY1, u);
+      roll = lerp(0, rollDeg, u);
+    }
+
+    // Continuous living micro-drift keeps even ease-out tails and holds free of static frames.
+    zoom += localT * (move === 'hold' ? 0.0052 : 0.0022);
 
     // Subtle organic handheld breathe only when explicitly requested (gentle amplitude).
     if (cam.handheld) {

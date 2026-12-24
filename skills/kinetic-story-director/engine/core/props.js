@@ -266,3 +266,67 @@ export function drawSpeechBubble(ctx, x, y, text, progress, { bg = '#ffffff', in
   ctx.fillText(text, 0, 1);
   ctx.restore();
 }
+
+/**
+ * Oversized macOS-style pointer cursor (oversized-cursor doctrine).
+ * Enters along a curved path, compresses cleanly on click (`clickProgress` in [0..1]),
+ * and emits an expanding radial ripple at the exact pointer tip (0, 0).
+ */
+export function drawOversizedCursor(ctx, x, y, clickProgress = 0, opts = {}) {
+  const {
+    scale = 1.65,
+    fill = '#ffffff',
+    stroke = '#0f172a',
+    rippleColor = '#38bdf8',
+    tiltDeg = 0,
+  } = opts;
+  const cp = clamp(clickProgress, 0, 1);
+  const press = cp > 0 && cp < 0.45 ? Math.sin((cp / 0.45) * Math.PI) : 0;
+  const tapScale = scale * (1 - press * 0.16);
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Expanding click ripple centered right on the pointer tip
+  if (cp > 0.08 && cp < 0.98) {
+    const rp = clamp((cp - 0.08) / 0.9);
+    ctx.save();
+    ctx.strokeStyle = colorWithAlpha(rippleColor, (1 - rp) * 0.85);
+    ctx.lineWidth = lerp(5, 1.5, rp);
+    ctx.beginPath();
+    ctx.arc(0, 0, lerp(10, 56 * scale * 0.55, rp), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.rotate((tiltDeg * Math.PI) / 180);
+  ctx.scale(tapScale, tapScale);
+
+  // Contact shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetX = 4;
+  ctx.shadowOffsetY = 8;
+
+  // Crisp pointer arrow polygon anchored with tip at (0, 0)
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.6;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 34);
+  ctx.lineTo(8.5, 25.5);
+  ctx.lineTo(14.5, 39);
+  ctx.lineTo(20, 36.5);
+  ctx.lineTo(14, 23);
+  ctx.lineTo(25, 23);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}

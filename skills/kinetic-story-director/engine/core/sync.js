@@ -55,8 +55,9 @@ export class WordClock {
 
   /** Find word entry inside an optional beat id, supporting substring/normalized match. */
   findWord(query, beatId = null, occurrence = 0) {
-    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9']/g, '');
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\p{M}']/gu, '');
     const target = norm(query);
+    if (!target) return null;
     let hits = 0;
     for (const w of this.words) {
       if (beatId && w.beat_id && w.beat_id !== beatId) continue;

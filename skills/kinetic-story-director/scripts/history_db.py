@@ -19,7 +19,17 @@ from typing import Any, Iterator
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = SKILL_ROOT / "templates" / "catalog.json"
 
-ALL_WORLDS = ["studio-clean", "outdoor-city", "dusk-room", "storybook-twilight", "cinema-archive"]
+ALL_WORLDS = [
+    "studio-clean",
+    "outdoor-city",
+    "dusk-room",
+    "storybook-twilight",
+    "cinema-archive",
+    "evidence-wall",
+    "product-stage",
+    "cosmos-lab",
+    "map-theater",
+]
 ALL_SHOT_SIZES = ["medium", "macro_insert", "close_up", "wide"]
 ALL_TRANSITIONS = ["paper_tear", "shutter_split", "zoom_through", "whip_pan", "iris_wipe", "flash_cut"]
 MOTIF_STOPWORDS = {
@@ -70,6 +80,23 @@ def open_db(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(video_history)").fetchall()}
         if "visual_plan_json" not in cols:
             conn.execute("ALTER TABLE video_history ADD COLUMN visual_plan_json TEXT")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS build_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                agent_id TEXT NOT NULL,
+                ratio TEXT NOT NULL,
+                video_format TEXT NOT NULL,
+                voice_mode TEXT NOT NULL,
+                audio_sec REAL NOT NULL,
+                total_frames INTEGER NOT NULL,
+                stage_secs_json TEXT NOT NULL,
+                render_sec_per_frame REAL,
+                total_sec REAL NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
         yield conn
     finally:
@@ -94,9 +121,12 @@ def _extract_motifs(beats: list[dict[str, Any]], assets: dict[str, Any]) -> list
 
 def _infer_polarity(data: dict[str, Any], stage_worlds: list[str]) -> str:
     pal_id = str(data.get("palette_id") or "").lower()
-    if "daylight" in pal_id or any(w in ("studio-clean", "outdoor-city") for w in stage_worlds):
+    if "daylight" in pal_id or "emerald" in pal_id or any(w in ("studio-clean", "outdoor-city") for w in stage_worlds):
         return "light"
-    if "dusk-room" in stage_worlds or "storybook-twilight" in stage_worlds or "cinema-archive" in stage_worlds or "midnight" in pal_id or "obsidian" in pal_id or "cinema" in pal_id:
+    if any(
+        w in ("dusk-room", "storybook-twilight", "cinema-archive", "evidence-wall", "product-stage", "cosmos-lab", "map-theater")
+        for w in stage_worlds
+    ) or any(k in pal_id for k in ("midnight", "obsidian", "cinema", "newsroom", "cosmos", "copper", "atlas")):
         return "dark"
     bg_dark = str((data.get("palette") or {}).get("bgDark", "")).lower()
     return "dark" if bg_dark.startswith("#0") or bg_dark.startswith("#1") else "light"
@@ -191,6 +221,23 @@ def record_video(
                 1 if sig["qa_passed"] else 0,
                 now,
             ),
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS build_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                agent_id TEXT NOT NULL,
+                ratio TEXT NOT NULL,
+                video_format TEXT NOT NULL,
+                voice_mode TEXT NOT NULL,
+                audio_sec REAL NOT NULL,
+                total_frames INTEGER NOT NULL,
+                stage_secs_json TEXT NOT NULL,
+                render_sec_per_frame REAL,
+                total_sec REAL NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
         )
         conn.commit()
         sig["id"] = cur.lastrowid
@@ -465,6 +512,81 @@ def replan_beats_config(beats_cfg: dict[str, Any], cooldown_window: int = 2, db_
 
     post_analysis = analyze_visual_plans(updated, cooldown_window=cooldown_window, db_path=db_path)
     return updated, post_analysis
+
+
+def record_build_timing(
+    agent_id: str,
+    ratio: str,
+    video_format: str,
+    voice_mode: str,
+    audio_sec: float,
+    total_frames: int,
+    stage_secs: dict[str, float],
+    total_sec: float,
+    render_sec_per_frame: float | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Persist observed stage wall-clock timings to calibrate future ETA predictions."""
+    now = datetime.now(timezone.utc).isoformat()
+    with open_db(db_path) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO build_timings (
+                agent_id, ratio, video_format, voice_mode, audio_sec,
+                total_frames, stage_secs_json, render_sec_per_frame, total_sec, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                agent_id,
+                ratio,
+                video_format,
+                voice_mode,
+                round(float(audio_sec), 2),
+                int(total_frames),
+                json.dumps({k: round(float(v), 2) for k, v in stage_secs.items()}),
+                round(float(render_sec_per_frame), 4) if render_sec_per_frame else None,
+                round(float(total_sec), 2),
+                now,
+            ),
+        )
+        conn.commit()
+        return {"id": cur.lastrowid, "created_at": now}
+
+
+def get_timing_calibration(agent_id: str | None = None, db_path: Path | None = None) -> dict[str, Any]:
+    """Summarize recent completed build timings (per-frame render rate & stage multipliers)."""
+    with open_db(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM build_timings ORDER BY id DESC LIMIT 20"
+        ).fetchall()
+
+    if not rows:
+        return {"sample_count": 0, "render_sec_per_frame": None, "agent_speed_scale": 1.0}
+
+    spf_vals = [float(r["render_sec_per_frame"]) for r in rows if r["render_sec_per_frame"] and 0.02 <= float(r["render_sec_per_frame"]) <= 3.0]
+    agent_rows = [r for r in rows if not agent_id or r["agent_id"] == agent_id] or rows
+
+    agent_ratios: list[float] = []
+    for r in agent_rows:
+        stages = json.loads(r["stage_secs_json"] or "{}")
+        obs_author = float(stages.get("author", 0) or 0)
+        aud = max(8.0, float(r["audio_sec"] or 15.0))
+        expected_base = 42.0 + aud * 1.15
+        if obs_author > 3.0:
+            agent_ratios.append(max(0.45, min(2.5, obs_author / expected_base)))
+
+    def _median(vals: list[float], default: float | None) -> float | None:
+        if not vals:
+            return default
+        s = sorted(vals)
+        mid = len(s) // 2
+        return round((s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2.0), 4)
+
+    return {
+        "sample_count": len(rows),
+        "render_sec_per_frame": _median(spf_vals, None),
+        "agent_speed_scale": _median(agent_ratios, 1.0) or 1.0,
+    }
 
 
 def main() -> None:

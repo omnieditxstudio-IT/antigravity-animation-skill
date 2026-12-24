@@ -71,6 +71,87 @@
       "accent2": "#5ba4cf",
       "danger": "#e11d48",
       "mint": "#34d399"
+    },
+    "newsroom-crimson": {
+      "bgDark": "#0d1118",
+      "bgLight": "#f6f0e4",
+      "ink": "#181512",
+      "accent1": "#ef4444",
+      "accent2": "#f59e0b",
+      "danger": "#dc2626",
+      "mint": "#22c55e"
+    },
+    "obsidian-silver": {
+      "bgDark": "#08090e",
+      "bgLight": "#f8fafc",
+      "ink": "#0f172a",
+      "accent1": "#6366f1",
+      "accent2": "#22d3ee",
+      "danger": "#f43f5e",
+      "mint": "#10b981"
+    },
+    "cosmos-teal": {
+      "bgDark": "#070b18",
+      "bgLight": "#f1f5f9",
+      "ink": "#0f172a",
+      "accent1": "#14b8a6",
+      "accent2": "#facc15",
+      "danger": "#fb7185",
+      "mint": "#34d399"
+    },
+    "emerald-slate": {
+      "bgDark": "#0f172a",
+      "bgLight": "#faf7f0",
+      "ink": "#14211d",
+      "accent1": "#10b981",
+      "accent2": "#fbbf24",
+      "danger": "#f43f5e",
+      "mint": "#34d399"
+    },
+    "copper-noir": {
+      "bgDark": "#140f0c",
+      "bgLight": "#f6efe4",
+      "ink": "#1f1712",
+      "accent1": "#d97706",
+      "accent2": "#38bdf8",
+      "danger": "#e11d48",
+      "mint": "#34d399"
+    },
+    "atlas-cartography": {
+      "bgDark": "#061120",
+      "bgLight": "#efe5d2",
+      "ink": "#1c1813",
+      "accent1": "#f59e0b",
+      "accent2": "#22d3ee",
+      "danger": "#f43f5e",
+      "mint": "#14b8a6"
+    },
+    "chalk-slate": {
+      "bgDark": "#13211d",
+      "bgLight": "#f4f1e6",
+      "ink": "#15201c",
+      "accent1": "#facc15",
+      "accent2": "#38bdf8",
+      "danger": "#fb7185",
+      "mint": "#4ade80"
+    },
+    "terracotta-ink": {
+      "bgDark": "#1a1210",
+      "bgLight": "#f8f1e5",
+      "ink": "#1f1512",
+      "accent1": "#e06d3b",
+      "accent2": "#2a9d8f",
+      "danger": "#e11d48",
+      "mint": "#34d399"
+    },
+    "cyber-amber": {
+      "bgDark": "#090d16",
+      "bgLight": "#f5f3ec",
+      "ink": "#111827",
+      "accent1": "#f59e0b",
+      "accent2": "#38bdf8",
+      "danger": "#f43f5e",
+      "mint": "#10b981"
     }
   },
   "templates": {
@@ -171,6 +252,222 @@
         "3. Human perspective (character-acting): ground stakes via witness or researcher silhouette in cinema-archive projector light",
         "4. Investigative mechanism (sketch-notebook): trace clues, motives, or cause-and-effect on an archival notebook diagram",
         "5. Scale reconstruction & aftermath (spatial-3d -> editorial-motion): reveal 3D structure/system, then close with a lingering epilogue"
+      ]
+    },
+    "investigative-essay": {
+      "name": "Investigative Evidence & Map Essay",
+      "best_for": "Deep-dive investigative journalism, red-string evidence walls, geopolitical/market mysteries & proof-led explainers",
+      "opener_style": "collage-25d",
+      "stage_world": "evidence-wall",
+      "character_look": "aria",
+      "default_palette": "newsroom-crimson",
+      "style_arc": ["collage-25d", "editorial-motion", "sketch-notebook", "character-acting", "spatial-3d", "editorial-motion"],
+      "transition_signature": ["paper_tear", "shutter_split", "whip_pan", "zoom_through", "flash_cut"],
+      "camera_signature": ["push_in", "pan_right", "rack_push", "pull_out"],
+      "story_beats": [
+        "1. Unanswered anomaly hook (collage-25d): pin primary clue card onto evidence wall with bold red marker highlight",
+        "2. Hard data trail (editorial-motion): surface verified numbers, dates, and timeline trend curve",
+        "3. Follow the mechanism (sketch-notebook): connect hidden actors/causes with hand-drawn causal flow arrows",
+        "4. Human stakes (character-acting): anchor consequences with grounded witness/investigator acting",
+        "5. Systemic reveal & verdict (spatial-3d -> editorial-motion): zoom out over 3D hierarchy, then stamp final verdict"
+      ]
+    },
+    "product-launch": {
+      "name": "SaaS & Product Launch Kinetic",
+      "best_for": "Software launches, UI feature demos, founder announcements, crisp cursor-led typography & hardware reveals",
+      "opener_style": "editorial-motion",
+      "stage_world": "product-stage",
+      "character_look": "aria",
+      "default_palette": "obsidian-silver",
+      "style_arc": ["editorial-motion", "spatial-3d", "collage-25d", "sketch-notebook", "character-acting", "editorial-motion"],
+      "transition_signature": ["zoom_through", "shutter_split", "whip_pan", "flash_cut"],
+      "camera_signature": ["rack_push", "push_in", "orbit_arc", "pull_out"],
+      "story_beats": [
+        "1. Instant pain-point hook (editorial-motion): oversized kinetic headline + sharp strike-through of old workflow",
+        "2. Product reveal (spatial-3d): depth-sorted layered UI stack separating cleanly in space",
+        "3. Cursor-led workflow payoff (collage-25d): floating glass card + click-ignited metric jump",
+        "4. Under-the-hood architecture (sketch-notebook): clean 3-step pipeline showing speed gain",
+        "5. Climax CTA & user reaction (character-acting -> editorial-motion): expressive triumph + crisp closing mark"
+      ]
+    },
+    "science-sim": {
+      "name": "Science, Physics & Maths Lab",
+      "best_for": "3Blue1Brown / Veritasium style physics, biology, algorithms, space scale & interactive equation intuition",
+      "opener_style": "spatial-3d",
+      "stage_world": "cosmos-lab",
+      "character_look": "pip",
+      "default_palette": "cosmos-teal",
+      "style_arc": ["spatial-3d", "sketch-notebook", "editorial-motion", "character-acting", "collage-25d", "spatial-3d"],
+      "transition_signature": ["zoom_through", "iris_wipe", "whip_pan", "paper_tear"],
+      "camera_signature": ["orbit_arc", "push_in", "pull_out", "pan_right"],
+      "story_beats": [
+        "1. Counter-intuitive phenomenon hook (spatial-3d): 3D orbiting or colliding geometry on cosmos coordinate grid",
+        "2. First-principles sketch (sketch-notebook): derive the rule step-by-step with causal arrows",
+        "3. Quantitative curve (editorial-motion): animate real curve inflection with spotlighted variable",
+        "4. Intuitive thought-experiment (character-acting): relatable stick-figure demonstration in cosmos lab",
+        "5. Universal synthesis (collage-25d -> spatial-3d): connect lab rule to real-world scale"
+      ]
+    },
+    "myth-vs-fact": {
+      "name": "Myth vs. Fact & Debunk Split",
+      "best_for": "Psychology myths, health/finance misconceptions, 'Stop believing X' contrast reels & rapid proof debunking",
+      "opener_style": "character-acting",
+      "stage_world": "studio-clean",
+      "character_look": "pip",
+      "default_palette": "emerald-slate",
+      "style_arc": ["character-acting", "editorial-motion", "sketch-notebook", "collage-25d", "spatial-3d", "editorial-motion"],
+      "transition_signature": ["shutter_split", "whip_pan", "paper_tear", "zoom_through"],
+      "camera_signature": ["push_in", "pan_left", "rack_push", "pull_out"],
+      "story_beats": [
+        "1. Pattern-interrupt myth callout (character-acting): character catches viewer repeating common misconception",
+        "2. Split-screen Myth vs Fact (editorial-motion): left/right divider slams in, crossing out myth against verified truth",
+        "3. Why it tricks us (sketch-notebook): causal chain exposing the hidden bias or mechanism",
+        "4. Real-world evidence card (collage-25d): pinned study stat or experiment snapshot",
+        "5. Practical rule to keep (spatial-3d -> editorial-motion): crystal-clear takeaway badge"
+      ]
+    },
+    "founder-case-study": {
+      "name": "Founder & Business Case Study",
+      "best_for": "Rise-and-fall company stories, startup pivots, brand history & strategic turning-point breakdowns",
+      "opener_style": "collage-25d",
+      "stage_world": "cinema-archive",
+      "character_look": "leo",
+      "default_palette": "copper-noir",
+      "style_arc": ["collage-25d", "character-acting", "editorial-motion", "sketch-notebook", "spatial-3d", "editorial-motion"],
+      "transition_signature": ["paper_tear", "iris_wipe", "shutter_split", "zoom_through"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"],
+      "story_beats": [
+        "1. Turning-point cold open (collage-25d): headline clipping + exact year/valuation stamp",
+        "2. The founder's dilemma (character-acting): humanize the high-stakes decision moment",
+        "3. Inflection chart (editorial-motion): revenue or adoption curve surging or crashing on cue word",
+        "4. Strategic flywheel / mistake (sketch-notebook): 3-node loop explaining the core advantage or flaw",
+        "5. Market moat & legacy lesson (spatial-3d -> editorial-motion): 3D pillar stack + memorable takeaway"
+      ]
+    },
+    "documentary-map": {
+      "name": "Documentary Map & Geopolitics",
+      "best_for": "Viral map documentaries, 3D globe-to-theater zooms, geopolitics, maritime/trade routes, borders & strategic chokepoints",
+      "opener_style": "documentary-map",
+      "stage_world": "map-theater",
+      "character_look": "aria",
+      "default_palette": "atlas-cartography",
+      "style_arc": ["documentary-map", "collage-25d", "editorial-motion", "documentary-map", "sketch-notebook", "character-acting"],
+      "transition_signature": ["zoom_through", "shutter_split", "paper_tear", "whip_pan", "iris_wipe"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"],
+      "story_beats": [
+        "1. 3D Globe-to-Theater hook (documentary-map): spin & swoop from Earth orbit down onto extruded hero country & pulsing pin",
+        "2. Historical / archival evidence (collage-25d): pin primary treaty, date stamp, or archival photo onto desk",
+        "3. Quantitative stakes (editorial-motion): reveal trade volume, distance, or strategic metric curve on cue",
+        "4. Animated corridor / chokepoint progression (documentary-map): trace curved ship/flight arc across coastal bathymetry & relief contours",
+        "5. Strategic mechanism & human impact (sketch-notebook -> character-acting): clarify causal chain and real-world fallout"
+      ]
+    },
+    "toolkit-breakdown": {
+      "name": "Creator & Business Toolkit Stack",
+      "best_for": "Free tool lists, AI productivity workflows, solo business stacks, hidden limits & practical backup rules",
+      "opener_style": "collage-25d",
+      "stage_world": "evidence-wall",
+      "character_look": "aria",
+      "default_palette": "cyber-amber",
+      "style_arc": ["collage-25d", "character-acting", "editorial-motion", "spatial-3d", "sketch-notebook", "documentary-map"],
+      "transition_signature": ["paper_tear", "cut_the_curve", "card_wipe", "inverse_zoom", "iris_wipe"],
+      "camera_signature": ["push_in", "pan_left", "pull_out", "pan_right"],
+      "story_beats": [
+        "1. Daily task overload hook (collage-25d): pinned multi-task slips orbiting solo operator badge",
+        "2. Human workload wall (character-acting): varied-side character overwhelmed by stacked queues",
+        "3. Tool UI showcases (editorial-motion -> spatial-3d): live app console windows & radial quota gauges (zero plain cubes)",
+        "4. Prompt / workflow formula (sketch-notebook): concrete bad-vs-good craft blueprint",
+        "5. Hidden limit warning & backup rule (character-acting -> sketch-notebook): failover safeguard & audience CTA"
+      ]
+    },
+    "algorithm-decoder": {
+      "name": "Social Algorithm & Growth Decoder",
+      "best_for": "Facebook/Instagram/YouTube reach analysis, retention teardowns, creator growth case studies & actionable checklists",
+      "opener_style": "editorial-motion",
+      "stage_world": "product-stage",
+      "character_look": "leo",
+      "default_palette": "daylight-emerald",
+      "style_arc": ["editorial-motion", "collage-25d", "sketch-notebook", "spatial-3d", "documentary-map", "character-acting"],
+      "transition_signature": ["cut_the_curve", "shutter_split", "paper_tear", "inverse_zoom", "whip_pan"],
+      "camera_signature": ["rack_push", "pan_right", "pull_out", "pan_left"],
+      "story_beats": [
+        "1. Reach drop reality hook (editorial-motion): live plunging telemetry curve with curiosity tease",
+        "2. Myth elimination (collage-25d -> sketch-notebook): icon-slashed gear myths & real vs false assumptions",
+        "3. Ranking engine breakdown (spatial-3d): concentric optical aperture & 3 weighted signal meters",
+        "4. Creator case study (documentary-map -> editorial-motion): regional pin + completion/revenue jump curve",
+        "5. Action checklist & comment CTA (character-acting): varied-scale hero framing inviting audience replies"
+      ]
+    },
+    "chalkboard-lecture": {
+      "name": "Chalkboard & Intuition Lecture",
+      "best_for": "Deep-dive lessons, economics/coding/math intuition, mental models, classroom-grade step-by-step teaching",
+      "opener_style": "sketch-notebook",
+      "stage_world": "chalkboard",
+      "character_look": "sketch",
+      "default_palette": "chalk-slate",
+      "style_arc": ["sketch-notebook", "editorial-motion", "spatial-3d", "character-acting", "collage-25d", "sketch-notebook"],
+      "transition_signature": ["card_wipe", "cut_the_curve", "iris_wipe", "paper_tear", "inverse_zoom"],
+      "camera_signature": ["pan_right", "push_in", "pull_out", "pan_left"],
+      "story_beats": [
+        "1. Core paradox on slate chalkboard (sketch-notebook): chalk-dust equation or puzzle statement",
+        "2. Visual curve intuition (editorial-motion): highlight the exact inflection point cleanly",
+        "3. Radial / layered model (spatial-3d): clean aperture gauges showing variable interplay",
+        "4. Everyday analogy (character-acting): varied-side character demonstrating the concept physically",
+        "5. Summary formula & takeaway (collage-25d -> sketch-notebook): memorable rule card"
+      ]
+    },
+    "ui-cursor-walkthrough": {
+      "name": "Oversized-Cursor App & UI Walkthrough",
+      "best_for": "App demos, SaaS onboarding, interactive feature breakdowns, pointer-led micro-tutorials & before/after workflow speedups",
+      "opener_style": "editorial-motion",
+      "stage_world": "product-stage",
+      "character_look": "aria",
+      "default_palette": "obsidian-silver",
+      "style_arc": ["editorial-motion", "spatial-3d", "collage-25d", "sketch-notebook", "character-acting", "editorial-motion"],
+      "transition_signature": ["cut_the_curve", "inverse_zoom", "card_wipe", "shutter_split"],
+      "camera_signature": ["rack_push", "push_in", "orbit_arc", "pull_out"],
+      "story_beats": [
+        "1. Pointer-ignited problem hook (editorial-motion): oversized cursor clicks stale workflow to shatter it",
+        "2. Interactive app console (spatial-3d): glassmorphic window card with cursor tap ripple & live status update",
+        "3. Multi-card comparison (collage-25d): pinned old-vs-new output previews",
+        "4. Under-the-hood shortcut map (sketch-notebook): 3-step automation diagram",
+        "5. Speed payoff & presenter close (character-acting -> editorial-motion): crisp metric win"
+      ]
+    },
+    "timeline-chronicle": {
+      "name": "Historical & Industry Timeline Chronicle",
+      "best_for": "Multi-decade evolutions, tech history, brand chronicles, rise-to-dominance arcs & milestone documentaries",
+      "opener_style": "collage-25d",
+      "stage_world": "cinema-archive",
+      "character_look": "leo",
+      "default_palette": "terracotta-ink",
+      "style_arc": ["collage-25d", "documentary-map", "editorial-motion", "character-acting", "sketch-notebook", "spatial-3d"],
+      "transition_signature": ["paper_tear", "card_wipe", "zoom_through", "iris_wipe", "cut_the_curve"],
+      "camera_signature": ["pan_right", "push_in", "crane_up", "pull_out"],
+      "story_beats": [
+        "1. Era-stamped cold open (collage-25d): pinned archival slips tracing origin date",
+        "2. Geographic expansion (documentary-map): map theater tracking spread across hubs",
+        "3. Inflection milestone chart (editorial-motion): decisive turning-point metric",
+        "4. Human witness beat (character-acting): close-up or wide period-lit reaction",
+        "5. Modern system legacy (sketch-notebook -> spatial-3d): structural impact today"
+      ]
+    },
+    "debate-duel": {
+      "name": "Two-Voice Perspective & Verdict Duel",
+      "best_for": "A-vs-B debates, pro-vs-con breakdowns, contrarian takes, hot-topic weigh-ins & evidence verdicts",
+      "opener_style": "character-acting",
+      "stage_world": "studio-clean",
+      "character_look": "pip",
+      "default_palette": "paradox-crimson",
+      "style_arc": ["character-acting", "editorial-motion", "collage-25d", "sketch-notebook", "spatial-3d", "character-acting"],
+      "transition_signature": ["shutter_split", "cut_the_curve", "whip_pan", "inverse_zoom", "paper_tear"],
+      "camera_signature": ["push_in", "pan_left", "pull_out", "pan_right"],
+      "story_beats": [
+        "1. Asymmetric two-side clash (character-acting): contrasting scales framing both sides of the debate",
+        "2. Split scoreboard (editorial-motion): side-by-side metric evidence weighing Case A vs Case B",
+        "3. Evidence dossier (collage-25d): pinned receipts & counter-claims",
+        "4. Hidden trade-off diagram (sketch-notebook): causal branch showing who wins when",
+        "5. Final gauge & audience verdict (spatial-3d -> character-acting): weighted meter & direct-to-camera poll"
       ]
     }
   }

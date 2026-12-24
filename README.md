@@ -1,10 +1,10 @@
-# Antigravity Multi-Style Animation Skill Suite
+# Omni Animate Studio
 
-Turn a plain script or voiceover into a non-robotic animated explainer video that blends **5 visual styles** (including expressive 2-bone IK characters and stick figures) inside a single timeline—powered by **Omniedit X Studio** for **Antigravity (`agy`)**, **Gemini CLI**, **Claude Code**, **Codex**, and **OpenCode**.
+Turn a plain script or voiceover into a non-robotic animated explainer video that blends **6 visual styles** (including expressive 2-bone IK characters, stick figures, and cinema-grade documentary maps) inside a single deterministic timeline—with an integrated **Status Bar**, **Studio Chat**, and **Live Terminal** workspace powered by **Omniedit X Studio** for **Antigravity (`agy`)**, **Claude Code**, **Codex**, and **OpenCode**.
 
-![Kinetic Story Studio Web UI](docs/showcase/web_studio_preview.png)
+![Omni Animate Studio Web UI](docs/showcase/web_studio_preview.png)
 
-> **Live Web Studio UI** — Launch locally with [`start.bat`](start.bat) (Windows) or `python skills/kinetic-story-director/scripts/studio_server.py`.
+> **Omni Animate Studio Web UI** — Launch locally with [`start.bat`](start.bat) (Windows) or `python skills/kinetic-story-director/scripts/studio_server.py`.
 
 ---
 
@@ -26,7 +26,7 @@ flowchart LR
 
 ---
 
-## 5 Visual Styles Blended Per Video
+## 6 Visual Styles Blended Per Video
 
 Every video mixes multiple visual modes across beats (never the same style twice in a row):
 
@@ -37,6 +37,7 @@ Every video mixes multiple visual modes across beats (never the same style twice
 | `sketch-notebook` | Hand-drawn chalkboard & notebook diagrams, arrows, cross-outs, stopwatches & blueprint callouts | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
 | `collage-25d` | Taped torn-paper cards, polaroid flashbacks, parallax shadows & optional cutout artwork | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
 | `spatial-3d` | Software-projected 3D blocks, layered depth cards & scale reveals | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) |
+| `documentary-map` | 3D Orthographic Globe + Albers/Mercator 2.5D relief maps, coastal bathymetry, extruded countries, Great-Circle routes & live HUD | [`maps.js`](skills/kinetic-story-director/engine/core/maps.js) |
 
 ---
 
@@ -117,14 +118,22 @@ Every video mixes multiple visual modes across beats (never the same style twice
 | [`elevenlabs-sound-director`](skills/elevenlabs-sound-director/SKILL.md) | ElevenLabs `with-timestamps` or `--input-audio` sync, pause trimming, DSP SFX, `-14 LUFS` mix |
 | [`character-acting-2d`](skills/character-acting-2d/SKILL.md) | Grounded 2-bone IK limbs, `yaw` turns, squash/anticipation, `stick-expressive` & prop grips |
 | [`multi-style-motion-gfx`](skills/multi-style-motion-gfx/SKILL.md) | `editorial-motion`, `sketch-notebook`, `collage-25d` (with AI cutouts), and `spatial-3d` |
-| [`visual-motion-critic`](skills/visual-motion-critic/SKILL.md) | Storyboard + motion-flipbook contact sheets and FFmpeg freeze/black QA gates |
+| [`visual-motion-critic`](skills/visual-motion-critic/SKILL.md) | Storyboard + motion-flipbook contact sheets and FFmpeg freeze/black/flash QA gates |
+| [`motion-doctrine`](skills/motion-doctrine/SKILL.md) + [`cut-the-curve`](skills/cut-the-curve/SKILL.md) + [`seam-craft`](skills/seam-craft/SKILL.md) | Velocity-matched seam cuts, Z scale-sign law, anti-idle-wobble doctrine & white-flash guard (Apache-2.0, HyperFrames) |
+| [`oversized-cursor`](skills/oversized-cursor/SKILL.md) + [`captions-overlay`](skills/captions-overlay/SKILL.md) | Pointer-led UI ignition choreography & overlay caption discipline (Apache-2.0, HyperFrames) |
+| [`shot-director`](skills/shot-director/SKILL.md) + [`still-to-film`](skills/still-to-film/SKILL.md) | 22 cinema camera moves, 6-layer shot specs, WebGL2 depth-parallax (`depthshot.js`) & flash QA (MIT, cinematic-skills) |
+| [`threejs-*`](skills/threejs-fundamentals/SKILL.md) (13 skills) + [`algorithmic-art`](skills/algorithmic-art/SKILL.md) | Local WebGL Three.js 3D scenes, shaders & generative Canvas fields (MIT / Apache-2.0) |
+| [`brief2mp4`](skills/brief2mp4/SKILL.md) | Spec-checked code-to-video (`SPEC.md` -> `REPORT.md`), 82 art-form recipes, lip-sync skins & optional Blender/3D recipes (MIT) |
+| [`watch`](skills/watch/SKILL.md) + [`rea-video`](skills/rea-video/SKILL.md) | Local video inspection (`yt-dlp` + `ffmpeg` + captions/Whisper) & shot-by-shot `VIDEO.md` reverse-engineering (MIT / Apache-2.0) |
 | [`props.js`](skills/kinetic-story-director/engine/core/props.js) + [`assets/props/`](skills/kinetic-story-director/assets/props/rocket.svg) | Animated lightbulb, laptop, mug, stopwatch, hourglass, speech bubbles & shared SVG props |
+
+> **Zero Paid Video/Image Model APIs:** All motion graphics, 2D character rigs, 3D WebGL (`threejs-*`), depth-parallax (`depthshot.js`), generative Canvas (`algorithmic-art`), and QA run 100% locally. Prompt-only skills for paid video/image model APIs (`smixs/visual-skills`) and noncommercial-licensed bundles (`video-talkcraft`) were intentionally excluded.
 
 ---
 
 ## Video Templates & Auto-Variety History DB
 
-Every completed render is logged to `~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py). Before planning a new video, the pipeline rotates off recent stage worlds (`studio-clean`, `outdoor-city`, `dusk-room`, `storybook-twilight`, `cinema-archive`), palettes, openers, and transitions (`cooldown_window = 2`).
+Every completed render is logged to `~/.kinetic-studio/history.db` via [`history_db.py`](skills/kinetic-story-director/scripts/history_db.py). Before planning a new video, the pipeline rotates off recent stage worlds (`studio-clean`, `outdoor-city`, `dusk-room`, `storybook-twilight`, `cinema-archive`, `evidence-wall`, `product-stage`, `cosmos-lab`), palettes, openers, and transitions (`cooldown_window = 2`), while [`script_comprehension.py`](skills/kinetic-story-director/scripts/script_comprehension.py) maps narration intents directly into visual layouts and smartly recommends the best-fit template.
 
 | Template ID | Opener Style | Best For |
 | :--- | :--- | :--- |
@@ -133,6 +142,12 @@ Every completed render is logged to `~/.kinetic-studio/history.db` via [`history
 | `animal-story` | `character-acting` (`fox`) | Nature & wildlife fables, habit stories & fox/cat mascot explainers |
 | `what-if-scenario` | `editorial-motion` (`pip`) | What-If thought experiments, counterfactual science & split-reality escalation |
 | `documentary-film` | `collage-25d` (`aria`) | Mini-documentaries, historical mysteries, investigative essays & Ken Burns archives |
+| `documentary-map` | `documentary-map` (`aria`) | Viral map explainers, 3D globe-to-theater zooms, geopolitics & trade corridors |
+| `investigative-essay` | `collage-25d` (`aria`) | Red-string evidence walls, investigative journalism & proof-led deep dives |
+| `product-launch` | `editorial-motion` (`aria`) | SaaS/product launches, cursor-led UI workflows & hardware/feature reveals |
+| `science-sim` | `spatial-3d` (`pip`) | 3Blue1Brown / Veritasium style physics, maths, space scale & equation intuition |
+| `myth-vs-fact` | `character-acting` (`pip`) | High-retention split-screen contrast reels & rapid myth debunking |
+| `founder-case-study` | `collage-25d` (`leo`) | Company rise-and-fall breakdowns, founder pivots & business case studies |
 | `editorial-explainer` | `collage-25d` (`aria`) | History, business breakdowns, viral essays & comparisons |
 | `blueprint-breakdown` | `sketch-notebook` (`sketch`) | Science, engineering, mechanisms & AI/code explainers |
 | `kinetic-3d-hook` | `spatial-3d` (`aria`) | High-retention curiosity hooks & architecture/scale reveals |
@@ -151,9 +166,10 @@ Edit `my-video/beats.json` (script + beat styles) and `my-video/scenes.js` (per-
 
 ### 2. Sync Voiceover, Audit Novelty & Mix SFX
 ```bash
-# Option A: ElevenLabs API with word timestamps (default) or Google AI Studio TTS
+# Option A: ElevenLabs API, Google AI Studio TTS, or Local CPU Pocket-TTS (with optional voice cloning)
 python skills/kinetic-story-director/scripts/voice_sync.py my-video
 python skills/kinetic-story-director/scripts/voice_sync.py my-video --tts-provider aistudio
+python skills/kinetic-story-director/scripts/voice_sync.py my-video --tts-provider pockettts --ref-audio my_voice_10s.wav
 
 # Option B: Existing audio file (.mp3/.wav) or zero-key local draft voice
 python skills/kinetic-story-director/scripts/voice_sync.py my-video --input-audio voiceover.mp3 --max-pause-ms 420

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kinetic Story Studio</title>
+  <title>Omni Animate Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -14,8 +14,16 @@
     <!-- LEFT: WARM ARCHIVAL PAPER STUDIO FORM -->
     <section class="atelier" aria-label="Production Brief">
       <header class="atelier-head">
-        <div>
-          <h1 class="wordmark">Kinetic Story <em>Studio</em></h1>
+        <div class="brand-lockup">
+          <div class="brand-title-row">
+            <span class="studio-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                <rect x="2" y="3" width="16" height="14" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M8.5 7.2L13.2 10L8.5 12.8V7.2Z" fill="currentColor"/>
+              </svg>
+            </span>
+            <h1 class="wordmark">Omni Animate Studio</h1>
+          </div>
           <p class="history-note" id="historyNote">Checking visual plan history…</p>
         </div>
         <div class="head-controls">
@@ -74,17 +82,23 @@
             </label>
           </div>
 
-          <!-- MODE 2: SCRIPT TTS GENERATOR (ELEVENLABS / GOOGLE AI STUDIO) -->
+          <!-- MODE 2: SCRIPT TTS GENERATOR (ELEVENLABS / GOOGLE AI STUDIO / LOCAL POCKET-TTS) -->
           <div id="voiceScriptPane" class="tts-card" hidden>
             <div class="tts-top-row">
               <div class="segmented compact-seg" id="ttsProviderSeg" role="group" aria-label="Voiceover Generator">
                 <button type="button" class="seg-btn active" data-provider="elevenlabs">ElevenLabs</button>
-                <button type="button" class="seg-btn" data-provider="aistudio">Google AI Studio</button>
+                <button type="button" class="seg-btn" data-provider="aistudio">AI Studio</button>
+                <button type="button" class="seg-btn" data-provider="pockettts">Local Clone</button>
               </div>
               <div class="tts-voice-wrap">
                 <select id="ttsVoiceSelect" aria-label="Voiceover voice"></select>
                 <button type="button" class="btn-secondary icon-btn" id="refreshVoicesBtn" title="Refresh voices from ElevenLabs">↻</button>
               </div>
+            </div>
+            <div class="local-clone-bar" id="localCloneBar" hidden>
+              <input type="text" id="cloneVoiceName" class="text-input clone-name-input" placeholder="Channel voice name (e.g. My Narrator)" maxlength="40" />
+              <input type="file" id="cloneVoiceInput" accept=".mp3,.wav,.m4a,.ogg,.flac,audio/*" hidden />
+              <button type="button" class="btn-secondary dir-btn" id="cloneVoiceBtn">+ Clone 5–20s Sample</button>
             </div>
             <div id="ttsScriptSlot"></div>
             <div class="tts-action-row">
@@ -140,6 +154,19 @@
               <span class="field-meta" id="scriptMeta">0 words · ~0s spoken</span>
             </div>
             <textarea id="scriptInput" class="text-input" rows="4" placeholder="Paste the full spoken script here (or plan one in Studio Chat on the right)…"></textarea>
+            <div class="comp-preview-box" id="compPreviewBox" hidden>
+              <div class="comp-head">
+                <div class="comp-meta">
+                  <span class="comp-score-badge" id="compScoreBadge">Clarity --</span>
+                  <span class="comp-rec-text" id="compRecText">Analyzing script visuals…</span>
+                </div>
+                <div class="comp-actions">
+                  <button type="button" class="link-btn" id="compApplyTplBtn" hidden>Use Template</button>
+                  <button type="button" class="link-btn" id="analyzeScriptBtn">Refresh Plan</button>
+                </div>
+              </div>
+              <div class="comp-beats" id="compBeatsList"></div>
+            </div>
           </div>
         </div>
 
@@ -178,33 +205,62 @@
       </footer>
     </section>
 
-    <!-- RIGHT: STUDIO CHAT + QUIET DARKROOM MONITOR & LIVE TERMINAL -->
-    <aside class="console-pane" aria-label="Studio Chat and Terminal">
+    <!-- RIGHT: ALWAYS-ON STATUS BAR + STUDIO CHAT + LIVE TERMINAL -->
+    <aside class="console-pane" id="consolePane" data-layout="split" data-status="idle" aria-label="Status, Studio Chat, and Live Terminal">
       <div class="progress-rail"><div class="progress-fill" id="progressFill"></div></div>
 
       <div class="console-head">
         <div class="console-head-left">
           <div class="console-status" id="jobHeadline">Idle</div>
-          <div class="console-phase" id="phaseText">Plan in Studio Chat or start production</div>
+          <div class="console-phase" id="phaseText">Server ready — Studio Chat, Status Bar &amp; Live Terminal active</div>
         </div>
 
         <div class="console-head-right">
           <div class="segmented dark-seg" id="rightTabSeg" role="group" aria-label="Workspace View">
-            <button type="button" class="seg-btn active" data-pane="chat">Studio Chat</button>
+            <button type="button" class="seg-btn active" data-pane="split">Split</button>
+            <button type="button" class="seg-btn" data-pane="chat">Chat</button>
             <button type="button" class="seg-btn" data-pane="terminal">
               <span class="live-dot" id="liveDot" hidden></span>
-              Live Terminal
+              Terminal
             </button>
           </div>
           <div class="clock-pair">
             <span>Elapsed <strong id="clockElapsed">00:00</strong></span>
             <span>Est. left <strong id="clockRemaining">--:--</strong></span>
+            <span>Est. total <strong id="clockTotal">--:--</strong></span>
           </div>
         </div>
       </div>
 
-      <!-- TAB 1: STUDIO CHAT & DIRECT VOICEOVER GENERATOR -->
+      <!-- DISPLAY 1: REAL-TIME BACKGROUND STATUS BAR -->
+      <section class="status-drawer" id="statusDrawer" aria-label="Detailed Background Status">
+        <div class="status-summary-row">
+          <div class="status-action-wrap">
+            <span class="status-tag" id="statusTag">READY</span>
+            <span class="status-action-text" id="liveActionText">Server ready — waiting for input</span>
+          </div>
+          <div class="status-meta-pills">
+            <span class="meta-pill pct-pill" id="progressPctBadge">Idle</span>
+            <span class="meta-pill" id="liveProcBadge">Server Ready</span>
+            <span class="meta-pill accent" id="etaBasisBadge">Ready</span>
+            <button type="button" class="text-btn" id="toggleStatusBtn">Hide details</button>
+          </div>
+        </div>
+        <div class="status-details-body" id="statusDetailsBody">
+          <div class="stage-stepper" id="stageStepper"></div>
+          <div class="file-telemetry-bar" id="fileTelemetryBar"></div>
+        </div>
+      </section>
+
+      <!-- DISPLAY 2: STUDIO CHAT & DIRECT VOICEOVER GENERATOR -->
       <div class="chat-panel" id="chatPane">
+        <div class="chat-live-banner" id="chatLiveBanner" hidden>
+          <div class="chat-live-info">
+            <span class="live-dot"></span>
+            <span id="chatLiveText">Running in background…</span>
+          </div>
+          <button type="button" class="text-btn" id="chatOpenTerminalBtn">Open Terminal</button>
+        </div>
         <div class="chat-toolbar">
           <div class="chat-backend" id="chatBackendLabel">Chat: Checking AI Studio…</div>
           <div class="chat-toolbar-right">
@@ -212,6 +268,7 @@
             <div class="segmented dark-seg compact" id="chatTtsSeg" role="group" aria-label="Chat Voiceover Generator">
               <button type="button" class="seg-btn active" data-provider="elevenlabs">ElevenLabs</button>
               <button type="button" class="seg-btn" data-provider="aistudio">AI Studio</button>
+              <button type="button" class="seg-btn" data-provider="pockettts">Local</button>
             </div>
             <button type="button" class="text-btn" id="clearChatBtn">Clear</button>
           </div>
@@ -231,8 +288,8 @@
         </div>
       </div>
 
-      <!-- TAB 2: LIVE TERMINAL & DELIVERABLES -->
-      <div class="terminal-panel" id="terminalPane" hidden>
+      <!-- DISPLAY 3: REAL-TIME LIVE TERMINAL LOGS & DELIVERABLES -->
+      <div class="terminal-panel" id="terminalPane">
         <div class="terminal-wrap">
           <div class="terminal-tools">
             <span class="terminal-label">Live Terminal Output</span>
@@ -242,9 +299,7 @@
               <button type="button" class="text-btn" id="clearLogBtn">Clear</button>
             </div>
           </div>
-          <div class="terminal-log" id="terminalLog" role="log" aria-live="polite">
-            <div class="log-line info"><span class="log-ts">00:00</span> Ready. Complete the brief on the left and press Start Production.</div>
-          </div>
+          <div class="terminal-log" id="terminalLog" role="log" aria-live="polite"><div class="log-line info"><span class="log-ts">00:00</span>Connecting to live server telemetry stream…</div></div>
         </div>
 
         <div class="deliverables" id="outputPanel" hidden>
@@ -334,12 +389,26 @@
 
         <div class="settings-section">
           <div class="label-row">
+            <label for="setHfToken">Hugging Face Read Token (For Local Voice Cloning)</label>
+            <span class="status-pill" id="hfStatusPill">Not set</span>
+          </div>
+          <div class="key-input-row">
+            <input type="password" id="setHfToken" class="text-input" placeholder="hf_… (accept terms at huggingface.co/kyutai/pocket-tts)" autocomplete="off" />
+            <button type="button" class="btn-secondary dir-btn toggle-vis-btn" data-target="setHfToken">Show</button>
+            <button type="button" class="btn-secondary dir-btn" id="clearHfBtn">Clear</button>
+          </div>
+          <p class="field-caption">Optional for presets (George/Alba work offline); required once to unlock custom voice cloning weights.</p>
+        </div>
+
+        <div class="settings-section">
+          <div class="label-row">
             <label>Default Script Voiceover Generator</label>
             <span class="field-meta">You can also switch anytime in Voiceover or Studio Chat</span>
           </div>
           <div class="segmented" id="setDefaultProviderSeg" role="group" aria-label="Default TTS Generator">
             <button type="button" class="seg-btn active" data-provider="elevenlabs">ElevenLabs</button>
             <button type="button" class="seg-btn" data-provider="aistudio">Google AI Studio</button>
+            <button type="button" class="seg-btn" data-provider="pockettts">Local Clone (CPU)</button>
           </div>
         </div>
       </div>

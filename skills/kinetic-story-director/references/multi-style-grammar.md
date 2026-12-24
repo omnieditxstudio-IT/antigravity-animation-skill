@@ -2,7 +2,7 @@
 
 Robotic explainers repeat the exact same background, character pose, and card layout for 45 seconds. Great human-directed explainers shift visual register intentionally as the story shifts gears—while keeping **one shared color palette and typography family** so the film still feels unified.
 
-## The 5 Style Registers & When to Use Each
+## The 6 Style Registers & When to Use Each
 
 | Style ID | Visual Language | Best Narrative Role | Transition Into It |
 | --- | --- | --- | --- |
@@ -11,6 +11,7 @@ Robotic explainers repeat the exact same background, character pose, and card la
 | `sketch-notebook` | Warm cream/blueprint paper, hand-drawn `rough` strokes drawing on sequentially | Making an abstract mechanism **instantly understandable** ("here is how it actually works") | `paper_tear` or `whip_pan` |
 | `collage-25d` | Torn paper cards, masking tape, halftone dots, layered Z-parallax cutouts (or `image-generator` / `flow-connector` art) | Historical fact, surprising twist, cultural contrast, rich real-world metaphor | `paper_tear` or `zoom_through` |
 | `spatial-3d` | Software-projected shaded 3D blocks, exploded layers, orbiting depth stacks | System architecture, scale reveal, climax payoff, multi-layer breakdown | `zoom_through` or `flash_cut` |
+| `documentary-map` | 3D Orthographic Globe + Albers/Mercator 2.5D relief maps, coastal bathymetry, extruded countries, Great-Circle routes & live HUD | Geopolitics, trade/maritime corridors, expeditions, territorial reach & scale fly-tos | `zoom_through` or `iris_wipe` |
 
 ## Dynamic Mixing Rules
 

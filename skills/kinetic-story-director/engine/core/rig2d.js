@@ -794,3 +794,85 @@ function shadeHex(hex, delta) {
   const b = clampByte(parseInt(full.slice(4, 6), 16) + delta);
   return `rgb(${r},${g},${b})`;
 }
+
+/**
+ * Deterministic anti-robotic character blocking helper.
+ * Rotates stage side (left / right / center), shot framing (wide / medium / close-up waist-up),
+ * inward yaw, rim light side, actor look, and signed reach-arm angles (+a reaches -X, -a reaches +X).
+ */
+export function resolveCharacterBlocking(beatIndex = 0, opts = {}) {
+  const {
+    w = 1920,
+    h = 1080,
+    horizonY = h * 0.72,
+    shotSize = '',
+    side = '',
+    actors = ['aria', 'leo', 'pip'],
+    defaultActor = '',
+  } = opts;
+  const isPortrait = h > w;
+  const presets = [
+    { side: 'left', framing: 'wide', scale16: 1.68, scale9: 1.75, yaw: 0.46, rimSide: 1 },
+    { side: 'right', framing: 'close_up', scale16: 2.78, scale9: 2.45, yaw: -0.46, rimSide: -1 },
+    { side: 'center', framing: 'medium', scale16: 2.28, scale9: 2.15, yaw: 0.06, rimSide: 1 },
+    { side: 'right', framing: 'wide', scale16: 1.56, scale9: 1.70, yaw: -0.48, rimSide: -1 },
+    { side: 'left', framing: 'close_up', scale16: 2.72, scale9: 2.40, yaw: 0.44, rimSide: 1 },
+  ];
+  const idx = Math.abs(Math.trunc(beatIndex)) % presets.length;
+  const base = presets[idx];
+  const resolvedSide = side || base.side;
+  const framing = shotSize === 'close_up' || shotSize === 'wide' || shotSize === 'medium'
+    ? shotSize
+    : base.framing;
+
+  const scale = framing === 'close_up'
+    ? (isPortrait ? 2.45 : 2.78)
+    : framing === 'wide'
+      ? (isPortrait ? 1.72 : 1.64)
+      : (isPortrait ? 2.12 : 2.22);
+
+  const xFrac = resolvedSide === 'left'
+    ? (isPortrait ? 0.30 : 0.22)
+    : resolvedSide === 'right'
+      ? (isPortrait ? 0.70 : 0.78)
+      : 0.50;
+
+  const y = framing === 'close_up'
+    ? (isPortrait ? h + 170 : h + 235)
+    : horizonY + (framing === 'wide' ? 118 : 145);
+
+  const yaw = resolvedSide === 'left' ? 0.46 : resolvedSide === 'right' ? -0.46 : 0.06;
+  const rimSide = resolvedSide === 'right' ? -1 : 1;
+  const pool = Array.isArray(actors) && actors.length ? actors : ['aria', 'leo', 'pip'];
+  const actorKey = (defaultActor && CHARACTER_LOOKS[defaultActor] && beatIndex === 0)
+    ? defaultActor
+    : pool[Math.abs(Math.trunc(beatIndex)) % pool.length];
+  const look = CHARACTER_LOOKS[actorKey] || CHARACTER_LOOKS.aria;
+
+  // Signed arm helper: +angle points screen-left (-X), -angle points screen-right (+X)
+  const reachLeft = resolvedSide === 'right';
+  const reachArm = (amt = 0.5) => (reachLeft
+    ? { a: lerp(52, 108, clamp(amt)), b: lerp(28, 16, clamp(amt)) }
+    : { a: lerp(-52, -108, clamp(amt)), b: lerp(-28, -16, clamp(amt)) });
+  const restArm = reachLeft ? { a: -18, b: -22 } : { a: 18, b: 22 };
+
+  return {
+    side: resolvedSide,
+    framing,
+    x: w * xFrac,
+    y,
+    scale,
+    yaw,
+    rimSide,
+    actorKey,
+    look,
+    reachLeft,
+    reachArm,
+    restArm,
+    contentRect: resolvedSide === 'left'
+      ? { x: w * 0.44, y: h * 0.22, w: w * 0.50, h: h * 0.62 }
+      : resolvedSide === 'right'
+        ? { x: w * 0.06, y: h * 0.22, w: w * 0.50, h: h * 0.62 }
+        : { x: w * 0.08, y: h * 0.20, w: w * 0.84, h: h * 0.28 },
+  };
+}

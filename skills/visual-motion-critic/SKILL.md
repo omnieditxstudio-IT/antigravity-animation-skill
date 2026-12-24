@@ -32,4 +32,6 @@ python "<PATH_TO_DIRECTOR>/scripts/render_video.py" "<project_dir>" --mode motio
    - `"passed": true`
    - `"freezes": []` (no dead spans `>= 0.45s`)
    - `"blacks": []` (no accidental black screens)
-   - `"has_audio": true` and exact aspect dimensions (`1080x1920` or `1920x1080`).
+   - `"flashes": []` (no unintended transient white-flash / luma spikes at seams)
+   - `"has_audio": true` and exact aspect dimensions (`1080x1920`, `1080x1350`, `1080x1080`, or `1920x1080`).
+4. **Audio-by-Ear SFX Audit:** When using `yt-dlp` SFX clips for the first time, inspect/audition the cached `.wav` clips to confirm none pulled music/speech noise, and verify SFX `offset_sec` timings land directly on visible impacts, bites, stamps, or transitions.

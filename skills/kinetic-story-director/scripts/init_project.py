@@ -16,6 +16,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 import history_db  # noqa: E402
+import map_tools  # noqa: E402
+import script_comprehension  # noqa: E402
 
 
 def main() -> None:
@@ -23,7 +25,10 @@ def main() -> None:
     parser.add_argument("target_dir", nargs="?", help="Destination project directory path")
     parser.add_argument("--template", default="auto", help="Template ID or 'auto' to pick a fresh non-recent template")
     parser.add_argument("--palette", help="Optional palette ID override from catalog.json")
-    parser.add_argument("--ratio", choices=["9:16", "16:9"], default="9:16", help="Native aspect ratio")
+    parser.add_argument("--ratio", choices=["9:16", "16:9", "4:5", "1:1"], default="9:16", help="Native aspect ratio")
+    parser.add_argument("--script", help="Optional narration script to synthesize comprehension-driven beats.json")
+    parser.add_argument("--script-file", help="Optional path to narration script text file")
+    parser.add_argument("--guidance", default="", help="Optional creative guidance for template/beat comprehension")
     parser.add_argument("--db", help="Optional custom SQLite history DB path")
     parser.add_argument("--list-templates", action="store_true", help="Print available video templates and exit")
     parser.add_argument("--force", action="store_true", help="Overwrite existing files if target exists")
@@ -43,9 +48,20 @@ def main() -> None:
 
     db_path = Path(args.db).resolve() if args.db else None
     suggestion = history_db.suggest_variety(db_path=db_path)
+    variety_analysis = history_db.analyze_visual_plans(db_path=db_path)
+
+    script_text = (args.script or "").strip()
+    if not script_text and args.script_file:
+        script_text = Path(args.script_file).read_text(encoding="utf-8").strip()
 
     if args.template == "auto":
-        tpl_id = suggestion["recommended_template"]
+        if script_text:
+            rec = script_comprehension.recommend_template_for_script(
+                script_text, guidance=args.guidance, catalog=catalog, variety_analysis=variety_analysis
+            )
+            tpl_id = rec["recommended_template"]
+        else:
+            tpl_id = suggestion["recommended_template"]
     elif args.template in templates:
         tpl_id = args.template
     else:
@@ -81,20 +97,39 @@ def main() -> None:
     if tpl.get("story_beats"):
         beats_cfg["story_beats"] = tpl["story_beats"]
 
-    arc = tpl["style_arc"]
-    trans_sig = tpl["transition_signature"]
-    cam_sig = tpl["camera_signature"]
-    shots = ["medium", "macro_insert", "close_up", "wide"]
-    for i, b in enumerate(beats_cfg.get("beats", [])):
-        b["style"] = arc[i % len(arc)]
-        b["shot_size"] = shots[i % len(shots)]
-        b["camera"] = {"move": cam_sig[i % len(cam_sig)], "zoom_start": 1.04, "zoom_end": 1.12}
-        if tpl.get("stage_world") and b["style"] == "character-acting":
-            b["stage_world"] = tpl["stage_world"]
-        if i == 0:
-            b["transition"] = {"kind": "cut"}
-        else:
-            b["transition"] = {"kind": trans_sig[(i - 1) % len(trans_sig)], "duration_frames": 9}
+    if script_text:
+        comp = script_comprehension.analyze_script(
+            script_text,
+            guidance=args.guidance,
+            template_id=tpl_id,
+            catalog=catalog,
+            variety_analysis=variety_analysis,
+        )
+        beats_cfg["beats"] = comp["beats"]
+        beats_cfg["comprehension_score"] = comp["comprehension_score"]
+        beats_cfg["fallback_duration_sec"] = comp["estimated_duration_sec"]
+    else:
+        arc = tpl["style_arc"]
+        trans_sig = tpl["transition_signature"]
+        cam_sig = tpl["camera_signature"]
+        shots = ["medium", "macro_insert", "close_up", "wide"]
+        default_theaters = [
+            "Suez Canal maritime shipping chokepoint through Egypt toward Singapore.",
+            "Strait of Hormuz energy corridor from Persian Gulf to Mumbai.",
+            "Transatlantic trade route linking Rotterdam to New York.",
+        ]
+        for i, b in enumerate(beats_cfg.get("beats", [])):
+            b["style"] = arc[i % len(arc)]
+            b["shot_size"] = shots[i % len(shots)]
+            b["camera"] = {"move": cam_sig[i % len(cam_sig)], "zoom_start": 1.04, "zoom_end": 1.12}
+            if tpl.get("stage_world") and b["style"] == "character-acting":
+                b["stage_world"] = tpl["stage_world"]
+            if b["style"] == "documentary-map":
+                b["map"] = map_tools.resolve_geo_spec(default_theaters[i % len(default_theaters)], beat_index=i)
+            if i == 0:
+                b["transition"] = {"kind": "cut"}
+            else:
+                b["transition"] = {"kind": trans_sig[(i - 1) % len(trans_sig)], "duration_frames": 9}
 
     beats_path.write_text(json.dumps(beats_cfg, indent=2), encoding="utf-8")
 

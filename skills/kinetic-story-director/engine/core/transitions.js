@@ -104,37 +104,128 @@ export function renderTransition(ctx, w, h, kind, u, drawPrev, drawNext, opts = 
     }
 
     case 'zoom_through': {
-      const e = EASING.travelBalanced(u);
-      if (u < 0.45) {
-        const k = u / 0.45;
-        const s = lerp(1, 2.6, EASING.exitAccel(k));
+      // Opaque outgoing base prevents canvas alpha dip (seam-craft white/dark flash guard).
+      if (u < 0.48) {
+        const k = u / 0.48;
+        const s = lerp(1, 1.55, EASING.power4In(k));
         ctx.save();
         ctx.translate(w * 0.5, h * 0.5);
         ctx.scale(s, s);
         ctx.translate(-w * 0.5, -h * 0.5);
-        ctx.globalAlpha = 1 - k * 0.7;
         drawPrev();
         ctx.restore();
       } else {
-        const k = (u - 0.45) / 0.55;
-        const s = lerp(0.76, 1.0, EASING.settleSoft(k));
+        const k = (u - 0.48) / 0.52;
+        const sPrev = lerp(1.55, 1.85, k);
         ctx.save();
         ctx.translate(w * 0.5, h * 0.5);
-        ctx.scale(s, s);
+        ctx.scale(sPrev, sPrev);
         ctx.translate(-w * 0.5, -h * 0.5);
-        ctx.globalAlpha = clamp(k * 1.4, 0, 1);
+        drawPrev();
+        ctx.restore();
+
+        const sNext = lerp(0.84, 1.0, EASING.power4Out(k));
+        ctx.save();
+        ctx.globalAlpha = clamp(0.38 + k * 0.85, 0, 1);
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.scale(sNext, sNext);
+        ctx.translate(-w * 0.5, -h * 0.5);
         drawNext();
         ctx.restore();
       }
       break;
     }
 
+    case 'inverse_zoom': {
+      // Mirrored scale-sign depth seam (cut-the-curve): outgoing recedes, incoming settles from front.
+      if (u < 0.48) {
+        const k = u / 0.48;
+        const s = lerp(1.0, 0.84, EASING.power4In(k));
+        drawNext();
+        ctx.save();
+        ctx.globalAlpha = clamp(1 - k * 0.35, 0, 1);
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.scale(s, s);
+        ctx.translate(-w * 0.5, -h * 0.5);
+        drawPrev();
+        ctx.restore();
+      } else {
+        const k = (u - 0.48) / 0.52;
+        const s = lerp(1.16, 1.0, EASING.power4Out(k));
+        drawPrev();
+        ctx.save();
+        ctx.globalAlpha = clamp(0.4 + k * 0.85, 0, 1);
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.scale(s, s);
+        ctx.translate(-w * 0.5, -h * 0.5);
+        drawNext();
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'cut_the_curve': {
+      // Partial-travel (~14% frame) velocity-matched directional cut (power4In -> power4Out).
+      const dir = opts.dir === 'right' ? 1 : -1;
+      const travel = w * 0.14;
+      if (u < 0.46) {
+        const k = u / 0.46;
+        const dx = dir * travel * EASING.power4In(k);
+        drawNext();
+        ctx.save();
+        ctx.globalAlpha = clamp(1 - k * 0.4, 0, 1);
+        ctx.translate(dx, 0);
+        drawPrev();
+        ctx.restore();
+      } else {
+        const k = (u - 0.46) / 0.54;
+        const dx = -dir * travel * (1 - EASING.power4Out(k));
+        drawPrev();
+        ctx.save();
+        ctx.globalAlpha = clamp(0.4 + k * 0.85, 0, 1);
+        ctx.translate(dx, 0);
+        drawNext();
+        ctx.restore();
+      }
+      const blur = Math.sin(u * Math.PI);
+      if (blur > 0.18) drawSpeedStreaks(ctx, w, h, blur * 0.55, opts.accent || '#fbbf24');
+      break;
+    }
+
+    case 'card_wipe': {
+      // Angled editorial reveal with accent seam stroke.
+      drawPrev();
+      const e = EASING.entranceSharp(u);
+      const slant = w * 0.12;
+      const edgeX = lerp(-slant, w + slant, e);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(edgeX + slant * 0.5, 0);
+      ctx.lineTo(edgeX - slant * 0.5, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.save();
+      ctx.clip();
+      drawNext();
+      ctx.restore();
+      ctx.strokeStyle = opts.accent || '#fbbf24';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(edgeX + slant * 0.5, 0);
+      ctx.lineTo(edgeX - slant * 0.5, h);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
     case 'flash_cut': {
+      // Capped peak alpha (0.38) prevents false luma flash QA failures (>52 luma jump).
       drawNext();
       if (u < 0.45) {
-        const flashA = lerp(0.85, 0, u / 0.45);
+        const flashA = lerp(0.38, 0, u / 0.45);
         ctx.save();
-        ctx.fillStyle = opts.flashColor || '#ffffff';
+        ctx.fillStyle = opts.flashColor || '#fef3c7';
         ctx.globalAlpha = flashA;
         ctx.fillRect(0, 0, w, h);
         ctx.restore();

@@ -1,11 +1,11 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title Kinetic Story Studio - Environment Setup
+title Omni Animate Studio - Environment Setup
 
 echo.
 echo ============================================================================
-echo   Kinetic Story Studio - Smart Environment Setup ^& Dependency Installer
+echo   Omni Animate Studio - Smart Environment Setup ^& Dependency Installer
 echo ============================================================================
 echo   Detects what is already installed, downloads only what is missing,
 echo   and verifies the pipeline on this Windows machine.
@@ -97,7 +97,7 @@ if "!NEED_FFMPEG!"=="1" (
 :: 4. Python Packages (check each one individually; install only missing)
 :: ----------------------------------------------------------------------------
 echo [4/6] Checking required Python packages...
-for /f "usebackq delims=" %%m in (`python -c "import importlib.util as u; pkgs=[('numpy','numpy'),('PIL','pillow'),('requests','requests'),('playwright','playwright'),('faster_whisper','faster-whisper'),('torch','torch'),('yt_dlp','yt-dlp')]; print(' '.join(pip for mod,pip in pkgs if u.find_spec(mod) is None))"`) do set "MISSING_PIPS=%%m"
+for /f "usebackq delims=" %%m in (`python -c "import importlib.util as u; pkgs=[('numpy','numpy'),('PIL','pillow'),('requests','requests'),('playwright','playwright'),('faster_whisper','faster-whisper'),('torch','torch'),('pocket_tts','pocket-tts'),('yt_dlp','yt-dlp')]; print(' '.join(pip for mod,pip in pkgs if u.find_spec(mod) is None))"`) do set "MISSING_PIPS=%%m"
 if defined MISSING_PIPS (
     echo   [MISSING] Installing only missing Python packages: !MISSING_PIPS!
     python -m pip install --upgrade pip
@@ -106,7 +106,7 @@ if defined MISSING_PIPS (
         echo   [WARN] pip install returned non-zero status. Check output above.
     )
 ) else (
-    echo   [OK] All Python packages already installed ^(numpy, pillow, requests, playwright, faster-whisper, torch, yt-dlp^).
+    echo   [OK] All Python packages already installed ^(numpy, pillow, requests, playwright, faster-whisper, torch, pocket-tts, yt-dlp^).
 )
 
 :: ----------------------------------------------------------------------------
@@ -166,7 +166,7 @@ echo   Launch Web Studio UI:
 echo     python skills\kinetic-story-director\scripts\studio_server.py
 echo ============================================================================
 echo.
-choice /M "Launch Kinetic Story Studio Web UI now [Y/N]" /C YN /N
+choice /M "Launch Omni Animate Studio Web UI now [Y/N]" /C YN /N
 if errorlevel 2 goto :done
 python skills\kinetic-story-director\scripts\studio_server.py
 

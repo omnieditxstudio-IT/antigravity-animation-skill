@@ -81,6 +81,18 @@ export const EASING = {
   travelBalanced: cubicBezier(0.45, 0.05, 0.55, 0.95),
   exitAccel: cubicBezier(0.65, 0.02, 0.88, 0.42),
   travelCut: cubicBezier(0.15, 0.85, 0.95, 0.05),
+  // HyperFrames cut-the-curve velocity-matched curves
+  power4In: (t) => { const u = clamp(t, 0, 1); return u * u * u * u; },
+  power4Out: (t) => { const u = 1 - clamp(t, 0, 1); return 1 - u * u * u * u; },
+  power4InOut: (t) => {
+    const u = clamp(t, 0, 1);
+    return u < 0.5 ? 8 * u * u * u * u : 1 - Math.pow(-2 * u + 2, 4) / 2;
+  },
+  expoOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1))),
+  backOut: (t, s = 1.5) => {
+    const u = clamp(t, 0, 1) - 1;
+    return 1 + (s + 1) * u * u * u + s * u * u;
+  },
 };
 
 /**
@@ -164,4 +176,94 @@ export function organicDrift(tSec, seed = 1, freq = 0.9) {
     Math.sin(tSec * freq * 2.13 + s * 1.7) * 0.30 +
     Math.cos(tSec * freq * 3.41 + s * 0.6) * 0.15
   );
+}
+
+/**
+ * Cut-the-Curve velocity-matched boundary offset & opacity (HyperFrames doctrine).
+ * Outgoing exits along `dir` on power4.in; incoming enters along the SAME vector on power4.out
+ * starting at 0.35 opacity mid-path so eye momentum never drops to zero at the cut.
+ */
+export function cutTheCurveOffset(u, travelPx = 220, dir = 'left', isExit = false) {
+  const t = clamp(u, 0, 1);
+  const sign = dir === 'left' || dir === 'up' ? -1 : 1;
+  const axis = dir === 'up' || dir === 'down' ? 'y' : 'x';
+  const offset = isExit
+    ? sign * travelPx * EASING.power4In(t)
+    : -sign * travelPx * (1 - EASING.power4Out(t));
+  const opacity = isExit
+    ? clamp(1 - invLerp(0.0, 0.30, t), 0, 1)
+    : clamp(lerp(0.35, 1.0, EASING.power4Out(t)), 0, 1);
+  return { x: axis === 'x' ? offset : 0, y: axis === 'y' ? offset : 0, opacity };
+}
+
+/** Three-phase 10/65/25 nudge curve for in-scene group repositions (cut-the-curve §7). */
+export function nudgeCurve(u) {
+  const t = clamp(u, 0, 1);
+  if (t < 0.10) return 0.04 * EASING.power4In(t / 0.10);
+  if (t < 0.75) return 0.04 + 0.86 * EASING.power4InOut((t - 0.10) / 0.65);
+  return 0.90 + 0.10 * EASING.settleSoft((t - 0.75) / 0.25);
+}
+
+/** Accelerating waterfall cascade progress for item `index` with decaying step gap (0.84x). */
+export function waterfallStagger(tSec, index, stepSec = 0.05, decay = 0.84, durSec = 0.22) {
+  let start = 0;
+  let gap = stepSec;
+  for (let i = 0; i < index; i++) {
+    start += gap;
+    gap *= decay;
+  }
+  return clamp((tSec - start) / Math.max(0.01, durSec), 0, 1);
+}
+
+/**
+ * Cinema shot envelope (shot-director doctrine): settle -> move with intent -> hold on arrival.
+ * Prevents breathless robotic drift by giving the eye landing pads on both ends of a camera move.
+ */
+export function holdMoveHold(u, { holdStart = 0.10, holdEnd = 0.14, ease = EASING.power4InOut } = {}) {
+  const t = clamp(u, 0, 1);
+  if (t <= holdStart) return 0;
+  if (t >= 1 - holdEnd) return 1;
+  const span = Math.max(0.05, 1 - holdStart - holdEnd);
+  return ease((t - holdStart) / span);
+}
+
+/** Evaluate named cinema camera trajectory with hold-move-hold envelope. */
+export function cameraTrajectory(u, move = 'push_in', intensity = 1) {
+  const k = holdMoveHold(u);
+  const s = intensity;
+  switch (move) {
+    case 'push_in':
+    case 'dolly_in':
+      return { scale: lerp(1.0, 1.0 + 0.14 * s, k), tx: 0, ty: 0, rotDeg: 0 };
+    case 'pull_out':
+    case 'dolly_out':
+      return { scale: lerp(1.0 + 0.14 * s, 1.0, k), tx: 0, ty: 0, rotDeg: 0 };
+    case 'rack_push':
+      return { scale: lerp(1.0, 1.0 + 0.08 * s, EASING.expoOut(clamp(u, 0, 1))), tx: 0, ty: 0, rotDeg: 0 };
+    case 'truck_left':
+    case 'pan_left':
+      return { scale: 1.04, tx: lerp(28 * s, -28 * s, k), ty: 0, rotDeg: 0 };
+    case 'truck_right':
+    case 'pan_right':
+      return { scale: 1.04, tx: lerp(-28 * s, 28 * s, k), ty: 0, rotDeg: 0 };
+    case 'crane_up':
+    case 'pedestal_up':
+      return { scale: lerp(1.06, 1.02, k), tx: 0, ty: lerp(34 * s, -24 * s, k), rotDeg: 0 };
+    case 'crane_down':
+      return { scale: lerp(1.02, 1.06, k), tx: 0, ty: lerp(-24 * s, 34 * s, k), rotDeg: 0 };
+    case 'dutch_tilt':
+      return { scale: 1.06, tx: 0, ty: 0, rotDeg: lerp(-3.5 * s, 3.5 * s, k) };
+    case 'orbit_arc':
+      return {
+        scale: lerp(1.02, 1.08, k),
+        tx: Math.sin(k * Math.PI) * 26 * s,
+        ty: (1 - Math.cos(k * Math.PI)) * -10 * s,
+        rotDeg: lerp(-1.2 * s, 1.2 * s, k),
+      };
+    case 'whip_pan':
+      return { scale: 1.05, tx: lerp(80 * s, 0, EASING.expoOut(clamp(u, 0, 1))), ty: 0, rotDeg: 0 };
+    case 'hold':
+    default:
+      return { scale: 1.0, tx: 0, ty: 0, rotDeg: 0 };
+  }
 }

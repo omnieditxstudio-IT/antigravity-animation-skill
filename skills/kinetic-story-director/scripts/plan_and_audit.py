@@ -8,12 +8,14 @@ and rejects flat/single-style/static plans before rendering begins.
 import argparse
 import json
 import sys
+import unicodedata
 import wave
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import history_db  # noqa: E402
+import script_comprehension  # noqa: E402
 
 VALID_STYLES = {
     "character-acting",
@@ -21,11 +23,14 @@ VALID_STYLES = {
     "sketch-notebook",
     "collage-25d",
     "spatial-3d",
+    "documentary-map",
 }
 
 FORMAT_DIMS = {
     "9:16": (1080, 1920),
     "16:9": (1920, 1080),
+    "4:5": (1080, 1350),
+    "1:1": (1080, 1080),
 }
 
 
@@ -71,6 +76,28 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
         entry["start_sec"] = round(start_frame / fps, 4)
         entry["end_frame"] = total_frames
         entry["end_sec"] = round(total_frames / fps, 4)
+
+        # Smartness #6: Snap sub_events to real spoken emphasis words or natural pause boundaries
+        if b_words and entry.get("sub_events"):
+            emp = str(entry.get("emphasis_word") or "").strip()
+            emp_match = find_word_in_beat(b_words, emp) if emp else None
+            pause_times = [
+                round(b_words[k]["start"] - entry["start_sec"], 2)
+                for k in range(1, len(b_words))
+                if (b_words[k]["start"] - b_words[k - 1]["end"]) >= 0.24
+            ]
+            aligned_subs = []
+            for s_idx, sev in enumerate(entry["sub_events"]):
+                new_ev = dict(sev)
+                if s_idx == 1 and emp_match:
+                    new_ev["at_sec"] = round(max(0.15, float(emp_match["start"]) - entry["start_sec"]), 2)
+                elif s_idx > 0 and pause_times:
+                    cand = pause_times.pop(0)
+                    if cand > 0.25:
+                        new_ev["at_sec"] = cand
+                aligned_subs.append(new_ev)
+            entry["sub_events"] = aligned_subs
+
         built_beats.append(entry)
 
     if built_beats:
@@ -130,17 +157,25 @@ def default_transition_sfx(trans_kind: str) -> str:
         "whip_pan": "whoosh",
         "paper_tear": "paper",
         "zoom_through": "whoosh",
+        "inverse_zoom": "whoosh",
+        "cut_the_curve": "whoosh",
+        "card_wipe": "paper",
         "flash_cut": "thud",
         "iris_wipe": "pop",
         "shutter_split": "click",
     }.get(trans_kind, "whoosh")
 
 
+def _norm_token(s: str) -> str:
+    return "".join(c for c in s.lower() if unicodedata.category(c)[0] in ("L", "N", "M"))
+
+
 def find_word_in_beat(words: list[dict[str, Any]], query: str) -> dict[str, Any] | None:
-    norm = lambda s: "".join(c for c in s.lower() if c.isalnum())
-    q = norm(query)
+    q = _norm_token(query)
+    if not q:
+        return None
     for w in words:
-        if norm(w.get("word", "")) == q:
+        if _norm_token(w.get("word", "")) == q:
             return w
     return None
 
@@ -170,6 +205,15 @@ def audit_timeline(timeline: dict[str, Any]) -> list[str]:
         if dur > 2.4 and len(sub_events) < 1:
             errors.append(f"{bid}: beat lasts {dur:.2f}s (>2.4s) with no sub_events — risks static slide feel.")
 
+        map_cfg = b.get("map")
+        if isinstance(map_cfg, dict):
+            if map_cfg.get("robotic") is True or str(map_cfg.get("cameraMode", "")).lower() == "static":
+                errors.append(f"{bid}: documentary-map cannot use static/robotic cameraMode; use fly-to cameraKeyframes.")
+            for pt in map_cfg.get("points") or []:
+                lat, lon = pt.get("lat"), pt.get("lon")
+                if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    errors.append(f"{bid}: map point '{pt.get('name', '?')}' has invalid lat/lon ({lat}, {lon}).")
+
     # Multi-style diversity check: never repeat same style across the full video!
     distinct = set(s for s in styles if s in VALID_STYLES)
     if len(beats) >= 4 and total_sec >= 12.0 and len(distinct) < 3:
@@ -190,6 +234,17 @@ def audit_timeline(timeline: dict[str, Any]) -> list[str]:
         if prev_cam == cur_cam and prev_cam != (None, None):
             errors.append(
                 f"{cur_b['id']} repeats both shot_size and camera.move {cur_cam} from {prev_b['id']}."
+            )
+
+    # Anti-robotic character blocking check: when explicit character_side is declared on consecutive
+    # character-acting beats, require varying either stage side or shot framing.
+    char_beats = [b for b in beats if b.get("style") == "character-acting" and b.get("character_side")]
+    for i in range(1, len(char_beats)):
+        prev_c, cur_c = char_beats[i - 1], char_beats[i]
+        if (prev_c.get("character_side"), prev_c.get("shot_size")) == (cur_c.get("character_side"), cur_c.get("shot_size")):
+            errors.append(
+                f"{cur_c['id']} repeats character_side '{cur_c.get('character_side')}' and shot_size "
+                f"'{cur_c.get('shot_size')}' from {prev_c['id']}. Vary character side or shot scale."
             )
 
     # Hook urgency rule
@@ -237,6 +292,7 @@ def main() -> None:
 
     out_dir = project_dir / "out"
     out_dir.mkdir(exist_ok=True)
+    comp_check = script_comprehension.score_plan_comprehension(timeline)
     report = {
         "passed": len(errors) == 0,
         "styles_used": sorted({b.get("style") for b in timeline["beats"]}),
@@ -244,6 +300,8 @@ def main() -> None:
         "duration_sec": timeline["duration_sec"],
         "old_plans_analyzed": analysis["history_analyzed"] if analysis else 0,
         "novelty_score": analysis["novelty_score"] if analysis else 100,
+        "comprehension_score": comp_check["comprehension_score"],
+        "comprehension_issues": comp_check["issues"],
         "replanned": replanned,
         "errors": errors,
         "variety_warnings": variety_warnings,

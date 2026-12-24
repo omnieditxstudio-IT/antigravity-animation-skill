@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,11 @@ YT_SFX_QUERIES: dict[str, tuple[str, float]] = {
     "bark": ("playful short friendly dog bark sound effect no copyright", 0.60),
     "rustle": ("soft leaves grass rustle breeze sound effect no copyright", 0.65),
     "footstep": ("light grass footsteps step sound effect no copyright", 0.35),
+    "gulp": ("cartoon gulp swallow eat bite sound effect", 0.42),
+    "boing": ("funny cartoon comic spring boing sound effect", 0.45),
+    "bee_buzz": ("honey bee buzzing flying close sound effect", 0.85),
+    "crunch": ("ice crystal sugar crackle crunch sound effect", 0.48),
+    "alarm": ("soft gentle warning alert double beep sound effect", 0.42),
 }
 
 YT_BGM_TRACKS: list[tuple[str, str]] = [
@@ -170,6 +176,7 @@ def fetch_yt_audio(
     cache_key: str,
     cache_dir: Path,
     max_duration_sec: int = 420,
+    min_duration_sec: int = 0,
     is_sfx: bool = True,
     target_sfx_dur: float = 0.55,
     timeout_sec: int = 18,
@@ -187,6 +194,11 @@ def fetch_yt_audio(
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         out_tmpl = str(tmp / "dl.%(ext)s")
+        # Strictly filter short clips (<30s) for SFX so music/speech videos never sneak in,
+        # and require >=min_duration_sec for BGM so underscores don't loop tiny clips.
+        dur_filter = f"duration < {max_duration_sec}"
+        if min_duration_sec > 0:
+            dur_filter = f"duration >= {min_duration_sec} & duration < {max_duration_sec}"
         cmd = [
             *base,
             "--no-playlist",
@@ -194,13 +206,13 @@ def fetch_yt_audio(
             "--quiet",
             "--max-downloads", "1",
             "--max-filesize", "25M",
-            "--match-filter", f"duration < {max_duration_sec}",
+            "--match-filter", dur_filter,
             "-f", "bestaudio/best",
             "-o", out_tmpl,
             f"ytsearch5:{query}",
         ]
         try:
-            subprocess.run(cmd, timeout=max(timeout_sec, 28), capture_output=True)
+            subprocess.run(cmd, timeout=max(timeout_sec, 28 if is_sfx else 50), capture_output=True)
         except Exception:
             return None
 
@@ -343,6 +355,52 @@ def synth_sfx(kind: str, seed: int = 1) -> np.ndarray:
         env = np.sin(np.pi * t / dur) ** 1.2
         return ((0.7 * np.sin(phase) + 0.25 * np.sin(2 * phase)) * env * 0.42).astype(np.float32)
 
+    if kind == "gulp":
+        dur = 0.24
+        n = int(dur * SR)
+        t = np.arange(n, dtype=np.float32) / SR
+        freq = 180 + 260 * np.sin(np.pi * t / dur)
+        phase = 2.0 * np.pi * np.cumsum(freq) / SR
+        env = np.sin(np.pi * t / dur) ** 1.3
+        return (np.sin(phase) * env * 0.55).astype(np.float32)
+
+    if kind == "boing":
+        dur = 0.36
+        n = int(dur * SR)
+        t = np.arange(n, dtype=np.float32) / SR
+        freq = 160 + 290 * (t / dur) + 45 * np.sin(2 * np.pi * 16 * t)
+        phase = 2.0 * np.pi * np.cumsum(freq) / SR
+        env = np.exp(-t * 6.5) * np.minimum(1.0, t / 0.008)
+        return (np.sin(phase) * env * 0.55).astype(np.float32)
+
+    if kind == "bee_buzz":
+        dur = 0.55
+        n = int(dur * SR)
+        t = np.arange(n, dtype=np.float32) / SR
+        base = 215 + 18 * np.sin(2 * np.pi * 7 * t)
+        phase = 2.0 * np.pi * np.cumsum(base) / SR
+        sig = 0.55 * np.sin(phase) + 0.30 * np.sin(2 * phase) + 0.15 * np.sin(3 * phase)
+        env = np.sin(np.pi * t / dur) ** 1.1
+        return (sig * env * 0.35).astype(np.float32)
+
+    if kind == "crunch":
+        dur = 0.28
+        n = int(dur * SR)
+        t = np.arange(n, dtype=np.float32) / SR
+        noise = rng.normal(0.0, 1.0, n).astype(np.float32)
+        crisp = one_pole_lowpass(noise, 5500) - one_pole_lowpass(noise, 1400)
+        bursts = (0.5 + 0.5 * np.sin(2 * np.pi * 24 * t)) * np.sin(np.pi * t / dur)
+        return (crisp * bursts * 0.65).astype(np.float32)
+
+    if kind == "alarm":
+        dur = 0.32
+        n = int(dur * SR)
+        t = np.arange(n, dtype=np.float32) / SR
+        beep1 = ((t >= 0.0) & (t < 0.11)).astype(np.float32)
+        beep2 = ((t >= 0.16) & (t < 0.27)).astype(np.float32)
+        env = (beep1 + beep2) * np.minimum(1.0, np.abs(np.sin(np.pi * t / 0.11)))
+        return (np.sin(2 * np.pi * 880 * t) * env * 0.42).astype(np.float32)
+
     return synth_sfx("pop", seed)
 
 
@@ -370,7 +428,10 @@ def generate_ambient_bed(dur_sec: float) -> np.ndarray:
 def load_sfx_clip(kind: str, seed: int, use_yt: bool, cache_dir: Path, timeout_sec: int) -> tuple[np.ndarray, str]:
     if use_yt:
         q_info = YT_SFX_QUERIES.get(kind, (f"short {kind} sound effect no copyright", 0.50))
-        wav = fetch_yt_audio(q_info[0], f"sfx_{kind}", cache_dir, max_duration_sec=90, is_sfx=True, target_sfx_dur=q_info[1], timeout_sec=timeout_sec)
+        wav = fetch_yt_audio(
+            q_info[0], f"sfx_{kind}", cache_dir,
+            max_duration_sec=30, is_sfx=True, target_sfx_dur=q_info[1], timeout_sec=timeout_sec,
+        )
         if wav:
             samples, _ = read_wav_mono(wav)
             return samples, "yt-dlp"
@@ -386,7 +447,7 @@ def load_bgm_bed(
     bgm_file: Path | None,
     timeout_sec: int,
 ) -> tuple[np.ndarray, str]:
-    target_len = max(1, int(dur_sec * SR))
+    target_len = max(1, round(dur_sec * SR))
     local_bgm = bgm_file
     if not local_bgm:
         for name in ("bgm.wav", "bgm.mp3", "bgm.m4a"):
@@ -407,12 +468,16 @@ def load_bgm_bed(
             return tile_bgm_to_duration(s, target_len), f"file:{local_bgm.name}"
 
     if use_yt:
-        idx = int(hashlib.md5(slug.encode("utf-8")).hexdigest(), 16) % len(YT_BGM_TRACKS)
-        key, query = YT_BGM_TRACKS[idx]
-        wav = fetch_yt_audio(query, key, cache_dir, max_duration_sec=480, is_sfx=False, timeout_sec=timeout_sec)
-        if wav:
-            s, _ = read_wav_mono(wav)
-            return tile_bgm_to_duration(s, target_len), f"yt-dlp:{key}"
+        start_idx = int(hashlib.md5(slug.encode("utf-8")).hexdigest(), 16) % len(YT_BGM_TRACKS)
+        for offset in range(len(YT_BGM_TRACKS)):
+            key, query = YT_BGM_TRACKS[(start_idx + offset) % len(YT_BGM_TRACKS)]
+            wav = fetch_yt_audio(
+                query, key, cache_dir,
+                max_duration_sec=480, min_duration_sec=90, is_sfx=False, timeout_sec=timeout_sec,
+            )
+            if wav:
+                s, _ = read_wav_mono(wav)
+                return tile_bgm_to_duration(s, target_len), f"yt-dlp:{key}"
 
     return tile_bgm_to_duration(generate_ambient_bed(max(4.0, dur_sec)), target_len), "dsp-fallback"
 
@@ -509,10 +574,15 @@ def main() -> None:
             bgm_file,
             args.yt_timeout,
         )
-        # Keep continuous BGM at exact half of SFX RMS (= 0.25x voiceover RMS) across full video
-        raw_rms = max(1e-5, float(np.sqrt(np.mean(raw_bed ** 2))))
+        raw_bed = raw_bed[: len(voice)] if len(raw_bed) >= len(voice) else np.pad(raw_bed, (0, len(voice) - len(raw_bed)))
+        # Speech-aware gentle sidechain envelope: ducks subtly under active narration, breathes in pauses
+        win = max(1, int(0.18 * SR))
+        smooth_env = np.convolve(np.abs(voice_stem), np.ones(win, dtype=np.float32) / win, mode="same")
+        duck_curve = np.where(smooth_env > 0.012, 0.84, 1.12).astype(np.float32)
+        shaped_bed = (raw_bed * duck_curve).astype(np.float32)
+        raw_rms = max(1e-5, float(np.sqrt(np.mean(shaped_bed ** 2))))
         target_bgm_rms = voice_rms * bgm_ratio
-        bed = (raw_bed * (target_bgm_rms / raw_rms)).astype(np.float32)
+        bed = (shaped_bed * (target_bgm_rms / raw_rms)).astype(np.float32)
         actual_bgm_rms = float(np.sqrt(np.mean(bed ** 2)))
 
     pre_master = np.clip(voice_stem + sfx_stem + bed, -0.98, 0.98)
@@ -531,18 +601,46 @@ def main() -> None:
         check=True,
     )
 
+    measured_lufs = None
+    try:
+        import pyloudnorm as pyln  # type: ignore
+
+        master_mono, master_sr = read_wav_mono(master_wav)
+        if len(master_mono) >= int(master_sr * 0.5):
+            meter = pyln.Meter(master_sr)
+            lufs_val = float(meter.integrated_loudness(master_mono.astype(np.float64)))
+            if np.isfinite(lufs_val):
+                measured_lufs = round(lufs_val, 2)
+    except Exception:
+        measured_lufs = None
+    if measured_lufs is None:
+        try:
+            eb = subprocess.run(
+                ["ffmpeg", "-i", str(master_wav), "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            m = re.findall(r"\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS", eb.stderr or "")
+            if m:
+                measured_lufs = round(float(m[-1]), 2)
+        except Exception:
+            measured_lufs = None
+
     summary = {
         "sfx_level": args.sfx_level,
         "bgm_level": bgm_ratio,
         "voice_rms": round(voice_rms, 4),
         "target_sfx_rms": round(target_sfx_rms, 4),
         "actual_bgm_rms": round(actual_bgm_rms, 4),
+        "measured_lufs": measured_lufs,
         "bgm_source": bgm_source,
         "yt_dlp_enabled": use_yt,
         "events": sfx_report,
     }
     (out_dir / "sfx_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"[sfx_studio] Mix ready: voice={voice_rms:.3f}, SFX={target_sfx_rms:.3f} (0.5x voice), BGM={actual_bgm_rms:.3f} (0.5x SFX, {bgm_source}) -> {master_wav.name} (-14 LUFS).")
+    lufs_str = f"{measured_lufs:.2f} LUFS" if measured_lufs is not None else "-14 LUFS"
+    print(f"[sfx_studio] Mix ready: voice={voice_rms:.3f}, SFX={target_sfx_rms:.3f} (0.5x voice), BGM={actual_bgm_rms:.3f} (0.5x SFX, {bgm_source}) -> {master_wav.name} ({lufs_str}).")
 
 
 if __name__ == "__main__":

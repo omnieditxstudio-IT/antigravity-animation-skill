@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 import wave
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,20 @@ DEFAULT_MODEL_ID = "eleven_multilingual_v2"
 DEFAULT_AISTUDIO_TTS_MODEL = "gemini-2.5-flash-preview-tts"
 DEFAULT_AISTUDIO_TTS_VOICE = "Kore"
 DEFAULT_AISTUDIO_CHAT_MODEL = "gemini-2.5-flash"
+DEFAULT_POCKET_TTS_VOICE = "george"
+
+POCKET_TTS_VOICES: list[dict[str, str]] = [
+    {"id": "george", "name": "George", "tone": "Warm British narrator", "category": "preset"},
+    {"id": "alba", "name": "Alba", "tone": "Natural conversational", "category": "preset"},
+    {"id": "marius", "name": "Marius", "tone": "Crisp documentary", "category": "preset"},
+    {"id": "michael", "name": "Michael", "tone": "Deep steady narrator", "category": "preset"},
+    {"id": "jane", "name": "Jane", "tone": "Clear authoritative", "category": "preset"},
+    {"id": "jean", "name": "Jean", "tone": "Calm storytelling", "category": "preset"},
+    {"id": "cosette", "name": "Cosette", "tone": "Expressive warm", "category": "preset"},
+    {"id": "eve", "name": "Eve", "tone": "Bright & articulate", "category": "preset"},
+]
+
+_POCKET_TTS_MODEL_CACHE: dict[str, Any] = {"model": None, "has_hf": None}
 
 AISTUDIO_VOICES: list[dict[str, str]] = [
     {"id": "Kore", "name": "Kore", "tone": "Firm & clear"},
@@ -55,6 +70,13 @@ def default_settings_path() -> Path:
     return (Path.home() / ".kinetic-studio" / "settings.json").resolve()
 
 
+def default_cloned_voices_dir() -> Path:
+    override = os.environ.get("KINETIC_CLONED_VOICES_DIR", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    return (Path.home() / ".kinetic-studio" / "cloned_voices").resolve()
+
+
 def load_studio_settings(settings_path: Path | None = None) -> dict[str, Any]:
     path = settings_path or default_settings_path()
     defaults: dict[str, Any] = {
@@ -65,6 +87,8 @@ def load_studio_settings(settings_path: Path | None = None) -> dict[str, Any]:
         "gemini_tts_voice": DEFAULT_AISTUDIO_TTS_VOICE,
         "gemini_tts_model": DEFAULT_AISTUDIO_TTS_MODEL,
         "gemini_chat_model": DEFAULT_AISTUDIO_CHAT_MODEL,
+        "hf_token": "",
+        "pocket_tts_voice": DEFAULT_POCKET_TTS_VOICE,
         "default_tts_provider": "elevenlabs",
     }
     if path.is_file():
@@ -76,7 +100,7 @@ def load_studio_settings(settings_path: Path | None = None) -> dict[str, Any]:
                         defaults[k] = loaded[k].strip()
         except Exception:
             pass
-    if defaults["default_tts_provider"] not in ("elevenlabs", "aistudio"):
+    if defaults["default_tts_provider"] not in ("elevenlabs", "aistudio", "pockettts"):
         defaults["default_tts_provider"] = "elevenlabs"
     return defaults
 
@@ -91,12 +115,13 @@ def save_studio_settings(updates: dict[str, Any], settings_path: Path | None = N
         "gemini_tts_voice",
         "gemini_tts_model",
         "gemini_chat_model",
+        "pocket_tts_voice",
         "default_tts_provider",
     ):
         if field in updates and isinstance(updates[field], str) and updates[field].strip():
             cur[field] = updates[field].strip()
 
-    if cur["default_tts_provider"] not in ("elevenlabs", "aistudio"):
+    if cur["default_tts_provider"] not in ("elevenlabs", "aistudio", "pockettts"):
         cur["default_tts_provider"] = "elevenlabs"
 
     if updates.get("clear_elevenlabs_key"):
@@ -108,6 +133,11 @@ def save_studio_settings(updates: dict[str, Any], settings_path: Path | None = N
         cur["gemini_api_key"] = ""
     elif isinstance(updates.get("gemini_api_key"), str) and updates["gemini_api_key"].strip():
         cur["gemini_api_key"] = updates["gemini_api_key"].strip()
+
+    if updates.get("clear_hf_token"):
+        cur["hf_token"] = ""
+    elif isinstance(updates.get("hf_token"), str) and updates["hf_token"].strip():
+        cur["hf_token"] = updates["hf_token"].strip()
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cur, indent=2), encoding="utf-8")
@@ -159,24 +189,60 @@ def resolve_provider_api_key(
     elif provider == "aistudio":
         setting_key = settings.get("gemini_api_key", "").strip()
         env_names = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+    elif provider in ("huggingface", "pockettts", "hf"):
+        setting_key = settings.get("hf_token", "").strip()
+        env_names = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN")
     else:
         return None
 
     env_val = next((os.environ.get(n, "").strip() for n in env_names if os.environ.get(n, "").strip()), "")
     dotenv = _read_env_vars(project_dir)
     dotenv_val = next((dotenv.get(n, "").strip() for n in env_names if dotenv.get(n, "").strip()), "")
+    hf_cache_tok = ""
+    if provider in ("huggingface", "pockettts", "hf"):
+        tok_file = Path.home() / ".cache" / "huggingface" / "token"
+        if tok_file.is_file():
+            hf_cache_tok = tok_file.read_text(encoding="utf-8", errors="ignore").strip()
 
-    order = [setting_key, env_val, dotenv_val] if prefer_settings else [env_val, dotenv_val, setting_key]
+    order = [setting_key, env_val, dotenv_val, hf_cache_tok] if prefer_settings else [env_val, dotenv_val, hf_cache_tok, setting_key]
     for item in order:
         if item:
             return item
     return None
 
 
+def pocket_tts_installed() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("pocket_tts") is not None
+
+
+def list_cloned_voices(voices_dir: Path | None = None) -> list[dict[str, str]]:
+    vdir = voices_dir or default_cloned_voices_dir()
+    if not vdir.is_dir():
+        return []
+    out: list[dict[str, str]] = []
+    for p in sorted(vdir.iterdir()):
+        if p.is_file() and p.suffix.lower() in (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".safetensors"):
+            label = p.stem.replace("-", " ").replace("_", " ").strip().title() or p.stem
+            out.append({
+                "id": f"cloned:{p.name}",
+                "name": label,
+                "tone": "Cloned channel voice",
+                "category": "cloned",
+                "path": str(p),
+            })
+    return out
+
+
+def list_pocket_tts_voices(voices_dir: Path | None = None) -> list[dict[str, str]]:
+    return list_cloned_voices(voices_dir=voices_dir) + list(POCKET_TTS_VOICES)
+
+
 def public_settings_summary(settings_path: Path | None = None) -> dict[str, Any]:
     s = load_studio_settings(settings_path)
     el_key = resolve_provider_api_key("elevenlabs", prefer_settings=True, settings_path=settings_path) or ""
     gm_key = resolve_provider_api_key("aistudio", prefer_settings=True, settings_path=settings_path) or ""
+    hf_tok = resolve_provider_api_key("huggingface", prefer_settings=True, settings_path=settings_path) or ""
     return {
         "elevenlabs_configured": bool(el_key),
         "elevenlabs_masked": _mask_secret(el_key),
@@ -189,6 +255,11 @@ def public_settings_summary(settings_path: Path | None = None) -> dict[str, Any]
         "gemini_tts_voice": s["gemini_tts_voice"],
         "gemini_tts_model": s["gemini_tts_model"],
         "gemini_chat_model": s["gemini_chat_model"],
+        "hf_configured": bool(hf_tok),
+        "hf_masked": _mask_secret(hf_tok),
+        "hf_source": "settings" if s.get("hf_token") else ("cache" if hf_tok else "none"),
+        "pocket_tts_installed": pocket_tts_installed(),
+        "pocket_tts_voice": s["pocket_tts_voice"],
         "default_tts_provider": s["default_tts_provider"],
     }
 
@@ -555,6 +626,111 @@ def synthesize_aistudio(project_dir: Path, beats_cfg: dict[str, Any], api_key: s
     return raw_wav, words, cost
 
 
+def _resolve_pocket_voice_prompt(voice_id: str, ref_audio: str | Path | None = None, voices_dir: Path | None = None) -> tuple[str | Path, bool]:
+    """Resolve either an explicit reference audio file / `cloned:<name>` or a built-in Pocket-TTS preset."""
+    if ref_audio:
+        p = Path(ref_audio).expanduser().resolve()
+        if not p.is_file():
+            raise ValueError(f"Reference voice audio not found: {p}")
+        return p, True
+    vid = (voice_id or DEFAULT_POCKET_TTS_VOICE).strip()
+    if vid.startswith("cloned:"):
+        fname = Path(vid.split(":", 1)[1]).name
+        p = (voices_dir or default_cloned_voices_dir()) / fname
+        if not p.is_file():
+            raise ValueError(f"Saved cloned voice not found: {p}")
+        return p, True
+    return vid.lower(), False
+
+
+def get_pocket_tts_model(hf_token: str | None = None):
+    """Load and cache Kyutai Pocket-TTS model in memory, upgrading weights if an HF token becomes available."""
+    tok = (hf_token or resolve_provider_api_key("huggingface", prefer_settings=True) or "").strip()
+    if tok:
+        os.environ["HF_TOKEN"] = tok
+        os.environ["HUGGING_FACE_HUB_TOKEN"] = tok
+    has_tok = bool(tok)
+    cached = _POCKET_TTS_MODEL_CACHE.get("model")
+    if cached is not None and (_POCKET_TTS_MODEL_CACHE.get("has_hf") == has_tok or getattr(cached, "has_voice_cloning", False)):
+        return cached
+    try:
+        from pocket_tts import TTSModel
+    except ImportError as exc:
+        raise RuntimeError("pocket-tts is not installed. Install with: pip install pocket-tts") from exc
+
+    model = TTSModel.load_model()
+    _POCKET_TTS_MODEL_CACHE["model"] = model
+    _POCKET_TTS_MODEL_CACHE["has_hf"] = has_tok
+    return model
+
+
+def synthesize_pocket_tts_text(
+    text: str,
+    cache_dir: Path,
+    voice_id: str = DEFAULT_POCKET_TTS_VOICE,
+    ref_audio: str | Path | None = None,
+    hf_token: str | None = None,
+    voices_dir: Path | None = None,
+) -> tuple[Path, bool, bool]:
+    """Synthesize realistic local CPU speech via Kyutai Pocket-TTS (with optional zero-shot voice cloning)."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    prompt_target, is_cloned = _resolve_pocket_voice_prompt(voice_id, ref_audio=ref_audio, voices_dir=voices_dir)
+    ref_sig = ""
+    if is_cloned:
+        ref_sig = hashlib.sha256(Path(prompt_target).read_bytes()).hexdigest()[:16]
+    key_src = f"pockettts|v1|{prompt_target}|{ref_sig}|{text}"
+    key = hashlib.sha256(key_src.encode("utf-8")).hexdigest()[:16]
+    out_wav = cache_dir / f"pocket_{key}.wav"
+    if out_wav.is_file() and out_wav.stat().st_size > 1000:
+        return out_wav, True, is_cloned
+
+    model = get_pocket_tts_model(hf_token=hf_token)
+    if is_cloned and not getattr(model, "has_voice_cloning", False):
+        raise ValueError(
+            "Voice cloning weights require accepting Kyutai Pocket-TTS terms at "
+            "https://huggingface.co/kyutai/pocket-tts and adding a free Hugging Face Read token in API Settings "
+            "(preset voices like 'george' or 'alba' work without a token)."
+        )
+
+    voice_arg = Path(prompt_target) if is_cloned else str(prompt_target)
+    voice_state = model.get_state_for_audio_prompt(voice_arg)
+    audio_tensor = model.generate_audio(voice_state, text)
+    samples = audio_tensor.detach().cpu().numpy().astype(np.float32).reshape(-1)
+    src_sr = int(getattr(model, "sample_rate", 24000) or 24000)
+    if src_sr != SAMPLE_RATE and len(samples) > 1:
+        n_out = max(1, int(round(len(samples) * SAMPLE_RATE / src_sr)))
+        samples = np.interp(np.linspace(0.0, len(samples) - 1, n_out), np.arange(len(samples)), samples).astype(np.float32)
+    write_wav_mono(out_wav, samples, SAMPLE_RATE)
+    return out_wav, False, is_cloned
+
+
+def synthesize_pocket_tts(
+    project_dir: Path,
+    beats_cfg: dict[str, Any],
+    ref_audio: str | Path | None = None,
+    voice_id: str | None = None,
+) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
+    beats = beats_cfg["beats"]
+    full_text = " ".join(b["narration"].strip() for b in beats)
+    settings = load_studio_settings()
+    chosen_voice = voice_id or beats_cfg.get("pocket_tts_voice") or settings["pocket_tts_voice"] or DEFAULT_POCKET_TTS_VOICE
+    chosen_ref = ref_audio or beats_cfg.get("ref_audio")
+    raw_wav_local, cached, is_cloned = synthesize_pocket_tts_text(
+        full_text,
+        project_dir / ".cache",
+        voice_id=chosen_voice,
+        ref_audio=chosen_ref,
+    )
+    raw_wav, words, cost = import_and_align_audio(project_dir, raw_wav_local, beats_cfg)
+    cost.update({
+        "provider": "pocket-tts+faster-whisper",
+        "voice_id": str(chosen_ref or chosen_voice),
+        "cloned": is_cloned,
+        "cached_take": cached,
+    })
+    return raw_wav, words, cost
+
+
 def synthesize_local_fallback(project_dir: Path, beats_cfg: dict[str, Any]) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
     """
     Free zero-API fallback voiceover using Windows System.Speech (or clean tone/silence pacing
@@ -667,7 +843,7 @@ def reconcile_words_with_script(asr_words: list[dict[str, Any]], beats: list[dic
     # Merge split "a" + ".m." / "p" + ".m." tokens emitted by Whisper before diffing
     merged_asr: list[dict[str, Any]] = []
     i = 0
-    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    norm = lambda s: "".join(c for c in s.lower() if unicodedata.category(c)[0] in ("L", "N", "M"))
     num_map = {"0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six", "7": "seven", "8": "eight", "9": "nine", "10": "ten"}
     while i < len(asr_words):
         cur = dict(asr_words[i])
@@ -727,6 +903,8 @@ def import_and_align_audio(
     audio_path: Path,
     beats_cfg: dict[str, Any],
     alignment_json: Path | None = None,
+    language: str | None = None,
+    whisper_model: str | None = None,
 ) -> tuple[Path, list[dict[str, Any]], dict[str, Any]]:
     """Import a user-supplied or studio-generated MP3/WAV and extract script-reconciled word timestamps."""
     cache_dir = project_dir / ".cache"
@@ -762,11 +940,18 @@ def import_and_align_audio(
     from faster_whisper import WhisperModel
     import torch
 
+    lang = (language or beats_cfg.get("language") or "").strip() or None
+    model_name = (whisper_model or beats_cfg.get("whisper_model") or ("small" if lang and lang != "en" else "base.en")).strip()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     compute_type = "float16" if device == "cuda" else "int8"
-    model = WhisperModel("base.en", device=device, compute_type=compute_type)
+    model = WhisperModel(model_name, device=device, compute_type=compute_type)
     # Keep prompt tiny (domain words only) so Whisper does not hallucinate/compress early pauses
-    segs, _ = model.transcribe(str(raw_wav), word_timestamps=True, initial_prompt="2 AM, amygdala")
+    transcribe_kwargs: dict[str, Any] = {"word_timestamps": True}
+    if lang:
+        transcribe_kwargs["language"] = lang
+    elif model_name.endswith(".en"):
+        transcribe_kwargs["initial_prompt"] = "2 AM, amygdala"
+    segs, _ = model.transcribe(str(raw_wav), **transcribe_kwargs)
 
     asr_words = [
         {"word": w.word.strip(), "start": float(w.start), "end": float(w.end)}
@@ -798,7 +983,11 @@ def main() -> None:
     parser.add_argument("project_dir", help="Project directory containing beats.json")
     parser.add_argument("--input-audio", help="Path to user-supplied or staged voiceover MP3/WAV (reuses sidecar .alignment.json if present)")
     parser.add_argument("--alignment-json", help="Optional ElevenLabs alignment JSON sidecar matching --input-audio")
-    parser.add_argument("--tts-provider", choices=["elevenlabs", "aistudio"], default="elevenlabs", help="TTS API provider when synthesizing from beats.json")
+    parser.add_argument("--language", help="Optional Whisper language code (e.g. 'bn', 'en') for --input-audio alignment")
+    parser.add_argument("--whisper-model", help="Optional faster-whisper model name (default: base.en for English, small for non-English)")
+    parser.add_argument("--tts-provider", choices=["elevenlabs", "aistudio", "pockettts"], default="elevenlabs", help="TTS provider when synthesizing from beats.json")
+    parser.add_argument("--voice", help="Optional voice ID or 'cloned:<file>' override")
+    parser.add_argument("--ref-audio", help="Optional 5-30s reference audio file for local Pocket-TTS voice cloning")
     parser.add_argument("--fallback-tts", action="store_true", help="Allow free local TTS fallback when API key is absent")
     parser.add_argument("--force-fallback", action="store_true", help="Force local fallback TTS even if API key is set")
     parser.add_argument("--max-pause-ms", type=int, default=240, help="Trim silent pauses longer than this (ms)")
@@ -821,10 +1010,21 @@ def main() -> None:
         if not audio_file.is_file():
             raise SystemExit(f"Input audio file not found: {audio_file}")
         align_path = Path(args.alignment_json).resolve() if args.alignment_json else None
-        raw_wav, words, cost = import_and_align_audio(project_dir, audio_file, beats_cfg, alignment_json=align_path)
+        raw_wav, words, cost = import_and_align_audio(
+            project_dir,
+            audio_file,
+            beats_cfg,
+            alignment_json=align_path,
+            language=args.language,
+            whisper_model=args.whisper_model,
+        )
     elif args.force_fallback:
         print("[voice_sync] Using free local fallback voice for draft timing.")
         raw_wav, words, cost = synthesize_local_fallback(project_dir, beats_cfg)
+    elif args.tts_provider == "pockettts":
+        raw_wav, words, cost = synthesize_pocket_tts(
+            project_dir, beats_cfg, ref_audio=args.ref_audio, voice_id=args.voice
+        )
     elif args.tts_provider == "aistudio" and ai_key:
         raw_wav, words, cost = synthesize_aistudio(project_dir, beats_cfg, ai_key)
     elif args.tts_provider == "elevenlabs" and el_key:

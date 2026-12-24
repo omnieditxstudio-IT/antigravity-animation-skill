@@ -30,7 +30,10 @@ ENGINE_CORE = REPO_ROOT / "skills" / "kinetic-story-director" / "engine" / "core
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 import history_db  # noqa: E402
+import map_tools  # noqa: E402
 import plan_and_audit  # noqa: E402
+import render_video  # noqa: E402
+import script_comprehension  # noqa: E402
 import sfx_studio  # noqa: E402
 import studio_server  # noqa: E402
 import voice_sync  # noqa: E402
@@ -62,6 +65,16 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual([w["word"] for w in reconciled], ["at", "2", "AM?", "eight"])
         self.assertEqual(reconciled[2]["start"], 2.10)
         self.assertEqual(reconciled[2]["end"], 2.34)
+
+    def test_unicode_bengali_word_matching(self) -> None:
+        asr = [{"word": "বাংলাদেশ,", "start": 0.50, "end": 0.90}, {"word": "৪১%", "start": 1.00, "end": 1.40}]
+        beats = [{"id": "B1", "narration": "বাংলাদেশ ৪১%।" }]
+        reconciled = voice_sync.reconcile_words_with_script(asr, beats)
+        self.assertEqual([w["word"] for w in reconciled], ["বাংলাদেশ", "৪১%।"])
+        self.assertEqual(reconciled[0]["start"], 0.50)
+        hit = plan_and_audit.find_word_in_beat(reconciled, "বাংলাদেশ")
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit["start"], 0.50)
 
     def test_pause_trimmer_keeps_word_sync(self) -> None:
         sr = voice_sync.SAMPLE_RATE
@@ -156,8 +169,9 @@ class PipelineTests(unittest.TestCase):
         assert.equal(fSwap.expr, 'shocked');
         assert.ok(fSwap.blink > 0.7);
         // WordClock triggers 2 frames before spoken cue
-        const wc = new WordClock({{ fps: 30, beats: [{{ id: 'B1', start_frame: 0, end_frame: 60, start_sec: 0, end_sec: 2 }}] }}, [{{ word: 'phone', start: 1.0, end: 1.3, beat_id: 'B1' }}]);
+        const wc = new WordClock({{ fps: 30, beats: [{{ id: 'B1', start_frame: 0, end_frame: 60, start_sec: 0, end_sec: 2 }}] }}, [{{ word: 'phone', start: 1.0, end: 1.3, beat_id: 'B1' }}, {{ word: 'বাংলাদেশ।', start: 1.4, end: 1.8, beat_id: 'B1' }}]);
         assert.ok(wc.cueProgress(29, 'phone', {{ leadFrames: 2, durFrames: 10 }}) > 0);
+        assert.ok(wc.cueProgress(41, 'বাংলাদেশ', {{ leadFrames: 2, durFrames: 10 }}) > 0);
         console.log('JS_ENGINE_OK');
         """
         res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
@@ -422,7 +436,7 @@ class PipelineTests(unittest.TestCase):
                 with urllib.request.urlopen(f"{base}/") as r:
                     html = r.read().decode("utf-8")
                     self.assertEqual(r.status, 200)
-                    self.assertIn("Kinetic Story", html)
+                    self.assertIn("Omni Animate Studio", html)
                     self.assertIn("ttsScriptSlot", html)
                     self.assertIn("scriptSlot", html)
 
@@ -530,6 +544,9 @@ class PipelineTests(unittest.TestCase):
             )
             report = json.loads((proj / "out" / "sfx_report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["bgm_source"], "dsp-fallback")
+            # Odd sample count where int((n/SR)*SR) would be off by 1 sample
+            odd_bed, _ = sfx_studio.load_bgm_bed((sr * 3 + 7) / sr, "odd_len", proj, False, tmp / "cache", None, 5)
+            self.assertEqual(len(odd_bed), sr * 3 + 7)
             self.assertAlmostEqual(report["sfx_level"], 0.50, places=2)
             self.assertAlmostEqual(report["bgm_level"], 0.25, places=2)
             self.assertAlmostEqual(report["target_sfx_rms"] / report["voice_rms"], 0.50, places=2)
@@ -918,6 +935,825 @@ class PipelineTests(unittest.TestCase):
             brief_txt = brief.read_text(encoding="utf-8")
             self.assertIn("Template Narrative Arc", brief_txt)
             self.assertIn("Cold-open archival hook", brief_txt)
+
+    def test_streaming_eta_engine_and_detailed_status(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            db = tmp / "timing.db"
+
+            # 1. History timing calibration + format-aware ETA prediction
+            history_db.record_build_timing(
+                agent_id="agy", ratio="9:16", video_format="mp4", voice_mode="file",
+                audio_sec=20.0, total_frames=600,
+                stage_secs={"scaffold": 3.0, "voice": 7.0, "author": 80.0, "audio": 5.0, "qa": 12.0, "render": 120.0, "export": 2.0},
+                total_sec=229.0, render_sec_per_frame=0.20, db_path=db,
+            )
+            cal = history_db.get_timing_calibration(agent_id="agy", db_path=db)
+            self.assertEqual(cal["sample_count"], 1)
+            self.assertAlmostEqual(cal["render_sec_per_frame"], 0.20, places=2)
+            self.assertGreater(cal["agent_speed_scale"], 1.0)
+
+            est_mp4 = studio_server.estimate_production_time(20.0, 50, agent_id="agy", video_format="mp4", calibration=cal)
+            est_webm = studio_server.estimate_production_time(20.0, 50, agent_id="agy", video_format="webm", calibration=cal)
+            self.assertEqual(sum(est_mp4["stages"].values()), est_mp4["total_sec"])
+            self.assertGreater(est_webm["total_sec"], est_mp4["total_sec"])
+            self.assertEqual(est_mp4["calibration_samples"], 1)
+
+            # 2. Stream-JSON CLI command builders
+            brief = tmp / "BRIEF.md"
+            brief.write_text("# Brief", encoding="utf-8")
+            self.assertIn("--output-format", studio_server.build_agent_command("agy", brief, REPO_ROOT, stream_json=True))
+            self.assertIn("stream-json", studio_server.build_agent_command("claude", brief, REPO_ROOT, stream_json=True))
+            self.assertIn("--json", studio_server.build_agent_command("codex", brief, REPO_ROOT, stream_json=True))
+            self.assertIn("--format", studio_server.build_agent_command("opencode", brief, REPO_ROOT, stream_json=True))
+
+            # 3. NDJSON stream parser for agy/claude, codex, opencode, and plain text
+            tool_ev = studio_server.parse_agent_stream_line(json.dumps({
+                "type": "assistant",
+                "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "python render_video.py"}}]},
+            }))
+            self.assertEqual(tool_ev["logs"][0][0], "cmd")
+            self.assertIn("python render_video.py", tool_ev["logs"][0][1])
+            self.assertIn("Running:", tool_ev["action"])
+
+            delta_ev = studio_server.parse_agent_stream_line(json.dumps({
+                "type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "Authoring scenes"},
+            }))
+            self.assertEqual(delta_ev["text_delta"], "Authoring scenes")
+
+            codex_ev = studio_server.parse_agent_stream_line(json.dumps({
+                "type": "item.started",
+                "item": {"type": "command_execution", "command": "python sfx_studio.py"},
+            }))
+            self.assertEqual(codex_ev["logs"][0], ("cmd", "$ python sfx_studio.py"))
+
+            # 4. StudioJob live ETA & stage state machine
+            proj = tmp / "live_proj"
+            proj.mkdir()
+            job = studio_server.StudioJob("job123", proj, "live-proj", est_mp4, {"video_format": "mp4"})
+            job.update_state(status="running")
+            job.advance_stage("author", detail="3/4 beats", action="Editing scenes.js")
+            snap_author = job.snapshot()
+            self.assertEqual(snap_author["current_stage"], "author")
+            self.assertEqual(snap_author["stages"][0]["status"], "done")
+            self.assertEqual(snap_author["stages"][2]["status"], "active")
+            self.assertGreater(snap_author["eta_remaining_sec"], 10.0)
+
+            job.append_log("[render_video] Rendered frame 150/600", "stdout")
+            snap_render = job.snapshot()
+            self.assertEqual(snap_render["current_stage"], "render")
+            self.assertEqual(snap_render["telemetry"]["render_frame"], 150)
+            self.assertEqual(snap_render["telemetry"]["render_total_frames"], 600)
+            self.assertIn("Live frame rate", snap_render["eta_basis"])
+            self.assertGreater(snap_render["eta_remaining_sec"], 0.0)
+
+            # 5. HTTP UI + job recovery endpoints
+            httpd, port, mgr = studio_server.start_studio_server(port=0, projects_dir=tmp / "Projects")
+            mgr.jobs[job.id] = job
+            mgr.latest_job_id = job.id
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/") as r:
+                    html = r.read().decode("utf-8")
+                    for marker in ("statusDrawer", "stageStepper", "fileTelemetryBar", "chatLiveBanner"):
+                        self.assertIn(marker, html)
+                with urllib.request.urlopen(f"{base}/api/bootstrap") as r:
+                    boot = json.loads(r.read().decode("utf-8"))
+                    self.assertIn("timing_calibration", boot)
+                    self.assertEqual(boot["active_job"]["id"], "job123")
+                with urllib.request.urlopen(f"{base}/api/jobs/{job.id}") as r:
+                    full_job = json.loads(r.read().decode("utf-8"))
+                    self.assertEqual(full_job["current_stage"], "render")
+                    self.assertTrue(any("Rendered frame 150/600" in m["text"] for m in full_job["logs"]))
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+    def test_motion_doctrine_math_flash_qa_and_installed_skills(self) -> None:
+        # 1. Verify HyperFrames cut-the-curve & shot-director math helpers in engine/core/math.js
+        math_url = (ENGINE_CORE / "math.js").resolve().as_uri()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import {{ EASING, cutTheCurveOffset, nudgeCurve, waterfallStagger, holdMoveHold, cameraTrajectory }} from '{math_url}';
+        assert.ok(EASING.power4In(0.5) < 0.1);
+        assert.ok(EASING.power4Out(0.5) > 0.9);
+        const ex = cutTheCurveOffset(0.5, 220, 'left', true);
+        const en = cutTheCurveOffset(0.5, 220, 'left', false);
+        assert.ok(ex.x < 0 && en.x > 0);
+        assert.equal(cutTheCurveOffset(0, 220, 'left', false).opacity, 0.35);
+        assert.ok(nudgeCurve(0.5) > 0.4 && nudgeCurve(0.99) <= 1.0);
+        assert.ok(waterfallStagger(0.05, 0) > waterfallStagger(0.05, 2));
+        assert.equal(holdMoveHold(0.05), 0);
+        assert.equal(holdMoveHold(0.95), 1);
+        const cam = cameraTrajectory(0.5, 'dutch_tilt', 1);
+        assert.ok(cam.scale > 1.0 && Math.abs(cam.rotDeg) < 4);
+        console.log('MOTION_DOCTRINE_MATH_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("MOTION_DOCTRINE_MATH_OK", res.stdout)
+
+        # 2. Verify detect_flashes catches transient white-flash spikes but allows sustained daylight scenes
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            flash_mp4 = tmp / "flash.mp4"
+            day_mp4 = tmp / "daylight.mp4"
+
+            # 30 dark frames (luma ~20) with a 2-frame white flash at frames 14-15
+            dark_buf = np.full((30, 64, 64, 3), 20, dtype=np.uint8)
+            dark_buf[14:16] = 250
+            p1 = subprocess.Popen(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "64x64", "-r", "30", "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(flash_mp4)],
+                stdin=subprocess.PIPE,
+            )
+            assert p1.stdin is not None
+            p1.stdin.write(dark_buf.tobytes())
+            p1.stdin.close()
+            self.assertEqual(p1.wait(), 0)
+
+            # 30 sustained bright daylight frames (luma ~235)
+            day_buf = np.full((30, 64, 64, 3), 235, dtype=np.uint8)
+            p2 = subprocess.Popen(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "64x64", "-r", "30", "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(day_mp4)],
+                stdin=subprocess.PIPE,
+            )
+            assert p2.stdin is not None
+            p2.stdin.write(day_buf.tobytes())
+            p2.stdin.close()
+            self.assertEqual(p2.wait(), 0)
+
+            flashes = render_video.detect_flashes(flash_mp4)
+            self.assertEqual(len(flashes), 1, flashes)
+            self.assertEqual(render_video.detect_flashes(day_mp4), [])
+
+        # 3. Verify all integrated local-only skills have valid SKILL.md frontmatter
+        expected_skills = [
+            "kinetic-story-director", "character-acting-2d", "multi-style-motion-gfx",
+            "elevenlabs-sound-director", "visual-motion-critic",
+            "shot-director", "still-to-film",
+            "motion-doctrine", "cut-the-curve", "seam-craft", "oversized-cursor", "captions-overlay",
+            "threejs-fundamentals", "threejs-animation", "threejs-shaders",
+            "brief2mp4", "watch", "rea-video", "algorithmic-art", "frontend-design",
+        ]
+        skills_dir = REPO_ROOT / "skills"
+        for sname in expected_skills:
+            md = skills_dir / sname / "SKILL.md"
+            self.assertTrue(md.is_file(), f"Missing skill SKILL.md: {md}")
+            head = md.read_text(encoding="utf-8")[:600]
+            self.assertTrue(head.startswith("---"), f"Missing frontmatter in {md}")
+            self.assertIn("name:", head)
+            self.assertIn("description:", head)
+
+    def test_new_templates_stages_and_script_comprehension_engine(self) -> None:
+        # 1. Verify all 5 new dedicated templates + palettes exist in catalog
+        cat = history_db.load_catalog()
+        for tid in ("investigative-essay", "product-launch", "science-sim", "myth-vs-fact", "founder-case-study"):
+            self.assertIn(tid, cat["templates"], f"Missing template {tid}")
+            tpl = cat["templates"][tid]
+            self.assertIn(tpl["default_palette"], cat["palettes"])
+            self.assertGreaterEqual(len(tpl.get("story_beats", [])), 5)
+
+        # 2. Verify new stage & visual comprehension renderers in engine/core/styles.js execute cleanly
+        styles_url = (ENGINE_CORE / "styles.js").resolve().as_uri()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import {{
+          drawEvidenceWallStage, drawCosmosStage, drawProductStage,
+          drawStepFlowDiagram, drawStatSpotlightCard
+        }} from '{styles_url}';
+        const noop = () => ({{ addColorStop: () => {{}} }});
+        const ctx = new Proxy({{}}, {{
+          get: (_, p) => {{
+            if (['fillStyle','strokeStyle','lineWidth','globalAlpha','lineCap','lineJoin','font','textAlign','textBaseline','shadowColor','shadowBlur','shadowOffsetX','shadowOffsetY'].includes(p)) return '';
+            if (p === 'measureText') return () => ({{ width: 80 }});
+            if (p === 'createLinearGradient' || p === 'createRadialGradient') return () => ({{ addColorStop: () => {{}} }});
+            return noop;
+          }}
+        }});
+        assert.ok(drawEvidenceWallStage(ctx, 1080, 1920, 1.0).lampLight);
+        assert.ok(drawCosmosStage(ctx, 1920, 1080, 1.0).projectorLight);
+        assert.ok(drawProductStage(ctx, 1080, 1920, 1.0).projectorLight);
+        drawStepFlowDiagram(ctx, 100, 200, 800, 600, ['CUE', 'ACTION', 'PAYOFF'], 0.85);
+        drawStatSpotlightCard(ctx, 100, 200, 600, 320, '87%', 'RETENTION', 0.9);
+        console.log('NEW_STAGES_AND_DIAGRAMS_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("NEW_STAGES_AND_DIAGRAMS_OK", res.stdout)
+
+        # 3. Verify Script-to-Visual Comprehension Engine semantics, template smart-match & beat generation
+        sample_script = (
+            "Most people think multitasking saves time, but that myth is wrong. "
+            "Every notification costs 23 minutes of deep focus. "
+            "Because attention switches trigger dopamine loops, your brain stays fragmented. "
+            "In 1998 researchers measured this cognitive switch inside lab networks."
+        )
+        comp = script_comprehension.analyze_script(sample_script, guidance="Sharp editorial contrast", template_id="auto")
+        self.assertGreaterEqual(len(comp["beats"]), 4)
+        self.assertGreaterEqual(comp["comprehension_score"], 75)
+        layouts = {b["visual_layout"] for b in comp["beats"]}
+        self.assertIn("split_comparison", layouts)
+        self.assertIn("metric_spotlight", layouts)
+        self.assertIn("archival_card", layouts)
+        # Adjacent beats must never share style
+        for i in range(1, len(comp["beats"])):
+            self.assertNotEqual(comp["beats"][i]["style"], comp["beats"][i - 1]["style"])
+
+        # Science script smartly recommends science-sim
+        sci = script_comprehension.recommend_template_for_script(
+            "What happens to planet orbits and gravity if quantum energy doubles inside an atom?"
+        )
+        self.assertEqual(sci["recommended_template"], "science-sim")
+
+        # 4. End-to-end init_project --script + plan_and_audit word-snapped sub_events + HTTP /api/analyze-script
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "smart_proj"
+            db = tmp / "smart.db"
+            subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "init_project.py"), str(proj),
+                    "--template", "auto", "--ratio", "9:16",
+                    "--script", sample_script, "--db", str(db),
+                ],
+                check=True,
+            )
+            beats_cfg = json.loads((proj / "beats.json").read_text(encoding="utf-8"))
+            self.assertGreaterEqual(len(beats_cfg["beats"]), 4)
+            # Generate aligned words.json matching generated beats + emphasis word timestamp
+            words = []
+            t_cur = 0.0
+            for b in beats_cfg["beats"]:
+                for wi, tok in enumerate(b["narration"].split()):
+                    gap = 0.30 if wi == 3 else 0.04
+                    words.append({"word": tok, "start": round(t_cur + gap, 2), "end": round(t_cur + gap + 0.25, 2), "beat_id": b["id"]})
+                    t_cur += gap + 0.25
+            voice_sync.write_wav_mono(proj / "voice.wav", np.zeros(int(voice_sync.SAMPLE_RATE * (t_cur + 0.5)), dtype=np.float32), voice_sync.SAMPLE_RATE)
+            (proj / "words.json").write_text(json.dumps(words), encoding="utf-8")
+
+            subprocess.run([sys.executable, str(SCRIPTS_DIR / "plan_and_audit.py"), str(proj), "--db", str(db)], check=True)
+            report = json.loads((proj / "out" / "audit_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["passed"], report)
+            self.assertIn("comprehension_score", report)
+            self.assertGreaterEqual(report["comprehension_score"], 75)
+
+            httpd, port, _mgr = studio_server.start_studio_server(port=0, projects_dir=tmp / "Projects")
+            try:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/analyze-script",
+                    data=json.dumps({"script": sample_script, "template_id": "auto"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req) as r:
+                    api_res = json.loads(r.read().decode("utf-8"))
+                    self.assertGreaterEqual(api_res["comprehension_score"], 75)
+                    self.assertGreaterEqual(len(api_res["beats"]), 4)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+    def test_agy_stream_json_global_telemetry_hub_and_three_panel_ui(self) -> None:
+        # 1. Verify Antigravity (agy) NDJSON schema parsing: init -> step_update -> result
+        agy_init = studio_server.parse_agent_stream_line(json.dumps({
+            "event": "init",
+            "conversation_id": "conv1",
+            "init": {"cwd": ".", "tools": ["run_command", "view_file"]},
+        }))
+        self.assertTrue(agy_init["is_json"])
+        self.assertEqual(agy_init["action"], "Agent initialized")
+        self.assertIn("2 tools ready", agy_init["logs"][0][1])
+
+        agy_step = studio_server.parse_agent_stream_line(json.dumps({
+            "event": "step_update",
+            "step_update": {"step_index": 2, "state": "ACTIVE", "step_type": "agent_response", "text_delta": "Hook line"},
+        }))
+        self.assertEqual(agy_step["text_delta"], "Hook line")
+        self.assertEqual(agy_step["action"], "Streaming agent reply...")
+
+        # Real agy tool events nest parameters & output inside step_update.tool_info
+        agy_tool_start = studio_server.parse_agent_stream_line(json.dumps({
+            "event": "step_update",
+            "step_update": {
+                "step_index": 2,
+                "state": "ACTIVE",
+                "step_type": "tool",
+                "tool_name": "run_command",
+                "tool_info": {
+                    "name": "run_command",
+                    "parameters": {"CommandLine": "echo AGY_LIVE_STREAM_OK"},
+                },
+            },
+        }))
+        self.assertEqual(agy_tool_start["logs"], [("cmd", "$ echo AGY_LIVE_STREAM_OK")])
+        self.assertEqual(agy_tool_start["action"], "Running: echo AGY_LIVE_STREAM_OK")
+
+        agy_tool_done = studio_server.parse_agent_stream_line(json.dumps({
+            "event": "step_update",
+            "step_update": {
+                "step_index": 2,
+                "state": "DONE",
+                "step_type": "tool",
+                "tool_name": "run_command",
+                "duration_seconds": 1.486,
+                "tool_info": {
+                    "name": "run_command",
+                    "parameters": {"CommandLine": "echo AGY_LIVE_STREAM_OK"},
+                    "output": "Command exited with code 0.\n\nCommand output:\nAGY_LIVE_STREAM_OK\r\n",
+                },
+            },
+        }))
+        self.assertTrue(any(st == "stdout" and "AGY_LIVE_STREAM_OK" in txt for st, txt in agy_tool_done["logs"]), agy_tool_done)
+
+        agy_res = studio_server.parse_agent_stream_line(json.dumps({
+            "event": "result",
+            "result": {"status": "SUCCESS", "response": "Final markdown reply", "duration_seconds": 3.4},
+        }))
+        self.assertFalse(agy_res["error"])
+        self.assertEqual(agy_res["final_response"], "Final markdown reply")
+
+        # 2. Verify build_agent_command passes --output-format stream-json & --disable-slash-commands for agy chat
+        agy_cmd = studio_server.build_agent_command(
+            "agy", None, REPO_ROOT, custom_prompt="Hello", stream_json=True, disable_slash_commands=True
+        )
+        self.assertIn("--output-format", agy_cmd)
+        self.assertIn("stream-json", agy_cmd)
+        self.assertIn("--disable-slash-commands", agy_cmd)
+
+        # 3. Verify run_studio_chat streams fake agy NDJSON stdout into StudioTelemetryHub and returns final_response
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            httpd, port, mgr = studio_server.start_studio_server(port=0, projects_dir=tmp / "Projects")
+            base = f"http://127.0.0.1:{port}"
+            try:
+                fake_ndjson = "\n".join([
+                    json.dumps({"event": "init", "init": {"tools": ["read_file"]}}),
+                    json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "```script\nWhy focus drops.\n```"}}),
+                    json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "Here is your hook:\n```script\nWhy focus drops.\n```", "duration_seconds": 1.2}}),
+                ]) + "\n"
+                with (
+                    mock.patch.object(studio_server.voice_sync, "resolve_provider_api_key", return_value=""),
+                    mock.patch.object(studio_server, "detect_available_agents", return_value=[{"id": "agy", "name": "Antigravity", "available": True}]),
+                    mock.patch.object(studio_server, "build_agent_command", return_value=[sys.executable, "-c", f"import sys; sys.stdout.write({fake_ndjson!r}); sys.stdout.flush()"]),
+                ):
+                    chat_res = studio_server.run_studio_chat(
+                        messages=[{"role": "user", "content": "Write a focus hook"}],
+                        agent_id="agy",
+                        hub=mgr.hub,
+                    )
+                self.assertEqual(chat_res["backend"], "agy")
+                self.assertEqual(chat_res["extracted_script"], "Why focus drops.")
+                recent = mgr.hub.recent_logs()
+                self.assertTrue(any("[agy] Session initialized" in ln["text"] for ln in recent))
+                self.assertTrue(any("[agy] Completed" in ln["text"] for ln in recent))
+
+                # 4. Verify UI defaults to 3-panel Split View (Status Bar + Chat + Live Terminal), animations & global /api/events SSE
+                with urllib.request.urlopen(f"{base}/") as r:
+                    html = r.read().decode("utf-8")
+                    self.assertIn('data-layout="split"', html)
+                    self.assertIn('data-status="idle"', html)
+                    self.assertIn('data-pane="split"', html)
+                    self.assertIn('id="statusTag"', html)
+                    self.assertIn('id="progressPctBadge"', html)
+                    self.assertIn('<section class="status-drawer" id="statusDrawer" aria-label="Detailed Background Status">', html)
+                    self.assertIn('<div class="terminal-panel" id="terminalPane">', html)
+
+                with urllib.request.urlopen(f"{base}/styles.css") as r:
+                    css = r.read().decode("utf-8")
+                    for token in ("progressShimmer", "stage-chip-bar", "checkPop", "pillPop", "logEnter"):
+                        self.assertIn(token, css)
+
+                # Verify publish_job_log refreshes last_activity_at even when state_snap is None & job exposes active_stage_pct
+                mgr.hub._state["last_activity_at"] = 1.0
+                mgr.hub.publish_job_log({"ts": 1.0, "stream": "stdout", "text": "heartbeat test"}, state_snap=None)
+                self.assertGreater(mgr.hub._state["last_activity_at"], 100.0)
+                est = studio_server.estimate_production_time(12.0, 30, agent_id="agy", ratio="9:16")
+                demo_job = studio_server.StudioJob("j_anim", tmp / "demo_anim", "demo", est, {})
+                demo_job.status = "running"
+                demo_job.advance_stage("render", detail="15/100 frames")
+                demo_job.telemetry["render_frame"] = 15
+                demo_job.telemetry["render_total_frames"] = 100
+                demo_job.telemetry["render_sec_per_frame"] = 0.2
+                demo_snap = demo_job.snapshot()
+                self.assertAlmostEqual(demo_snap["active_stage_pct"], 15.0, delta=0.5)
+
+                with urllib.request.urlopen(f"{base}/api/bootstrap") as r:
+                    boot = json.loads(r.read().decode("utf-8"))
+                    self.assertIn("hub_state", boot)
+                    self.assertIn("recent_logs", boot)
+                    self.assertEqual(boot["hub_state"]["status"], "idle")
+
+                with urllib.request.urlopen(f"{base}/api/events", timeout=3) as sse:
+                    seen_lines = []
+                    for _ in range(40):
+                        ln = sse.readline().decode("utf-8", errors="replace").strip()
+                        if ln:
+                            seen_lines.append(ln)
+                        has_state = any("event: state" in x for x in seen_lines)
+                        has_done = any("[agy] Completed" in x for x in seen_lines)
+                        if has_state and has_done:
+                            break
+                    self.assertTrue(any("event: state" in x for x in seen_lines))
+                    self.assertTrue(any("[agy] Completed" in x for x in seen_lines))
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+    def test_documentary_map_system_engine_tools_and_pipeline(self) -> None:
+        # 1. Natural Earth world pack + gazetteer route resolution
+        countries = map_tools.load_world_countries()
+        self.assertGreaterEqual(len(countries), 170)
+        self.assertIn("b", countries[0])
+        self.assertIn("p", countries[0])
+
+        spec = map_tools.resolve_geo_spec(
+            "In 1956 cargo ships raced through Egypt and the Suez Canal toward Singapore."
+        )
+        self.assertEqual(spec["theme"], "atlas-parchment")
+        self.assertEqual(spec["projection"], "orthographic")
+        self.assertIn("Egypt", spec["highlightCountries"])
+        self.assertGreaterEqual(len(spec["points"]), 2)
+        self.assertEqual(spec["routes"][0]["carrier"], "ship")
+
+        # Pacific antimeridian framing stays centered over Pacific rather than Atlantic/Africa
+        pac = map_tools.resolve_geo_spec("Flights link Tokyo and San Francisco across the Pacific.")
+        self.assertTrue(abs(pac["cameraKeyframes"][-1]["lon"]) > 130.0, pac["cameraKeyframes"])
+
+        # 2. JS documentary map engine across 3D globe, planar 2.5D tilt & all 4 themes
+        maps_url = (ENGINE_CORE / "maps.js").resolve().as_uri()
+        styles_url = (ENGINE_CORE / "styles.js").resolve().as_uri()
+        world_json = (REPO_ROOT / "skills" / "kinetic-story-director" / "assets" / "maps" / "world_110m.json").resolve()
+        js = f"""
+        import assert from 'node:assert/strict';
+        import fs from 'node:fs';
+        import {{ drawDocumentaryMap, MAP_THEMES }} from '{maps_url}';
+        import {{ STYLE_IDS }} from '{styles_url}';
+
+        assert.ok(STYLE_IDS.includes('documentary-map'));
+        const world = JSON.parse(fs.readFileSync({json.dumps(str(world_json))}, 'utf8'));
+        const noop = () => ({{ width: 80 }});
+        const ctx = new Proxy({{}}, {{
+          get: (_, p) => {{
+            if (['fillStyle','strokeStyle','lineWidth','globalAlpha','lineCap','lineJoin','font','textAlign','textBaseline','shadowColor','shadowBlur','shadowOffsetX','shadowOffsetY','lineDashOffset'].includes(p)) return '';
+            if (p === 'measureText') return () => ({{ width: 90 }});
+            if (p === 'createLinearGradient' || p === 'createRadialGradient') return () => ({{ addColorStop: () => {{}} }});
+            if (p === 'createPattern') return () => null;
+            return noop;
+          }}
+        }});
+
+        const beat = {{
+          id: 'B1',
+          date_tag: 'SUEZ · 1956',
+          map: {{
+            theme: 'dark-telemetry',
+            projection: 'orthographic',
+            highlightCountries: ['Egypt', 'United Kingdom'],
+            points: [
+              {{ name: 'ALEXANDRIA', lat: 31.2, lon: 29.92, role: 'primary', tag: 'PORT' }},
+              {{ name: 'SUEZ CANAL', lat: 30.58, lon: 32.27, role: 'target', tag: 'CHOKEPOINT' }}
+            ],
+            routes: [{{ from: 'ALEXANDRIA', to: 'SUEZ CANAL', carrier: 'ship', style: 'arc' }}],
+            zones: [{{ lat: 30.58, lon: 32.27, radiusKm: 350 }}],
+            cameraKeyframes: [
+              {{ at: 0, lon: 10, lat: 35, spanDeg: 120 }},
+              {{ at: 1, lon: 31, lat: 30.8, spanDeg: 24 }}
+            ]
+          }}
+        }};
+
+        const r0 = drawDocumentaryMap(ctx, 1080, 1920, 0.0, beat, {{ countries: world, duration: 3.0 }});
+        const r1 = drawDocumentaryMap(ctx, 1080, 1920, 2.4, beat, {{ countries: world, duration: 3.0 }});
+        assert.ok(r1.camLon > r0.camLon && r1.spanDeg < r0.spanDeg);
+
+        // Negative-longitude western hemisphere route & pins must never throw IndexSizeError
+        const westBeat = {{
+          id: 'BW',
+          map: {{
+            theme: 'dark-telemetry',
+            projection: 'orthographic',
+            points: [
+              {{ name: 'NEW YORK', lat: 40.71, lon: -74.01, role: 'primary' }},
+              {{ name: 'LONDON', lat: 51.51, lon: -0.13, role: 'target' }}
+            ],
+            routes: [{{ from: 'LONDON', to: 'NEW YORK', carrier: 'ship', style: 'arc' }}],
+            cameraKeyframes: [{{ at: 0, lon: -25, lat: 46, spanDeg: 110 }}, {{ at: 1, lon: -37, lat: 46, spanDeg: 85 }}]
+          }}
+        }};
+        drawDocumentaryMap(ctx, 1920, 1080, 1.5, westBeat, {{ countries: world, duration: 3.0 }});
+
+        for (const theme of Object.keys(MAP_THEMES)) {{
+          for (const proj of ['equal_earth', 'albers', 'mercator']) {{
+            const b2 = {{ ...beat, map: {{ ...beat.map, theme, projection: proj, tilt: 0.18 }} }};
+            const res = drawDocumentaryMap(ctx, 1920, 1080, 1.5, b2, {{ countries: world, duration: 3.0 }});
+            assert.equal(res.projName, proj);
+          }}
+        }}
+        console.log('DOCUMENTARY_MAP_JS_OK');
+        """
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True)
+        self.assertIn("DOCUMENTARY_MAP_JS_OK", res.stdout)
+
+        # 3. Anti-robotic audit rejects static/robotic map & invalid coords, passes multi-style documentary-map
+        bad_tl = plan_and_audit.build_timeline({
+            "fps": 30,
+            "aspect_ratio": "9:16",
+            "beats": [
+                {
+                    "id": "B1", "style": "documentary-map", "shot_size": "wide",
+                    "comprehension_goal": "Map", "visual_metaphor": "Map", "narration": "Suez Canal",
+                    "map": {"cameraMode": "static", "points": [{"name": "BAD", "lat": 120, "lon": 0}]},
+                },
+                {
+                    "id": "B2", "style": "editorial-motion", "shot_size": "medium",
+                    "comprehension_goal": "Metric", "visual_metaphor": "Chart", "narration": "Twelve percent trade",
+                },
+                {
+                    "id": "B3", "style": "collage-25d", "shot_size": "close_up",
+                    "comprehension_goal": "Archive", "visual_metaphor": "Card", "narration": "Archival shipping log",
+                },
+            ],
+        }, [], 10.0)
+        bad_errs = plan_and_audit.audit_timeline(bad_tl)
+        self.assertTrue(any("static/robotic cameraMode" in e for e in bad_errs), bad_errs)
+        self.assertTrue(any("invalid lat/lon" in e for e in bad_errs), bad_errs)
+
+        # 4. Script comprehension + scaffold + plan_and_audit end-to-end
+        geo_script = (
+            "Over twelve percent of global maritime trade squeezes through Egypt and the Suez Canal. "
+            "But one blocked vessel stops traffic from Rotterdam to Singapore overnight. "
+            "In 2021 that bottleneck froze nine billion dollars a day in cargo. "
+            "Because alternate routes detour around Africa, shipping times spike by two weeks."
+        )
+        comp = script_comprehension.analyze_script(geo_script, template_id="auto")
+        self.assertEqual(comp["recommended_template"], "documentary-map")
+        self.assertTrue(any(b["style"] == "documentary-map" and b.get("map") for b in comp["beats"]))
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "map_proj"
+            db = tmp / "hist.db"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "init_project.py"), str(proj), "--template", "documentary-map", "--ratio", "16:9", "--db", str(db)],
+                check=True,
+            )
+            beats_cfg = json.loads((proj / "beats.json").read_text(encoding="utf-8"))
+            self.assertEqual(beats_cfg["template_id"], "documentary-map")
+            self.assertEqual(beats_cfg["beats"][0]["style"], "documentary-map")
+            self.assertTrue(beats_cfg["beats"][0].get("map"))
+            self.assertIn("drawDocumentaryMap", (proj / "scenes.js").read_text(encoding="utf-8"))
+
+            voice_sync.write_wav_mono(proj / "voice.wav", np.zeros(voice_sync.SAMPLE_RATE * 10, dtype=np.float32), voice_sync.SAMPLE_RATE)
+            (proj / "words.json").write_text(json.dumps([
+                {"word": f"w{i}", "start": i * 2.2 + 0.1, "end": i * 2.2 + 1.6, "beat_id": b["id"]}
+                for i, b in enumerate(beats_cfg["beats"])
+            ]), encoding="utf-8")
+            subprocess.run([sys.executable, str(SCRIPTS_DIR / "plan_and_audit.py"), str(proj), "--db", str(db)], check=True)
+            report = json.loads((proj / "out" / "audit_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["passed"], report)
+            self.assertIn("documentary-map", report["styles_used"])
+
+    def test_pocket_tts_cloning_settings_and_studio_endpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg_path = tmp / "settings.json"
+            clone_dir = tmp / "cloned_voices"
+            with mock.patch.dict(os.environ, {
+                "KINETIC_STUDIO_SETTINGS": str(cfg_path),
+                "KINETIC_CLONED_VOICES_DIR": str(clone_dir),
+            }):
+                # 1. Verify HF token save/mask/clear + pockettts default provider
+                voice_sync.save_studio_settings({"hf_token": "hf_secret_123456", "default_tts_provider": "pockettts"})
+                summary = voice_sync.public_settings_summary()
+                self.assertTrue(summary["hf_configured"])
+                self.assertEqual(summary["default_tts_provider"], "pockettts")
+                self.assertTrue(summary["pocket_tts_installed"])
+                self.assertNotIn("hf_secret_123456", json.dumps(summary))
+
+                # 2. Verify cloning error when model lacks cloning weights vs success when unlocked
+                ref_wav = tmp / "sample_ref.wav"
+                voice_sync.write_wav_mono(ref_wav, np.zeros(24000, dtype=np.float32), 24000)
+
+                class _FakeTensor:
+                    def __init__(self, arr):
+                        self._arr = arr
+                    def detach(self): return self
+                    def cpu(self): return self
+                    def numpy(self): return self._arr
+
+                fake_model = mock.Mock()
+                fake_model.sample_rate = 24000
+                fake_model.has_voice_cloning = False
+                fake_model.get_state_for_audio_prompt.return_value = {"ok": True}
+                fake_model.generate_audio.return_value = _FakeTensor(np.ones(24000, dtype=np.float32) * 0.1)
+
+                with mock.patch.object(voice_sync, "get_pocket_tts_model", return_value=fake_model):
+                    with self.assertRaises(ValueError) as ctx:
+                        voice_sync.synthesize_pocket_tts_text("Test cloning gate", tmp / "c1", ref_audio=ref_wav)
+                    self.assertIn("huggingface.co/kyutai/pocket-tts", str(ctx.exception))
+
+                    fake_model.has_voice_cloning = True
+                    out_wav, cached, is_cloned = voice_sync.synthesize_pocket_tts_text(
+                        "Unique channel voice narration.", tmp / "c1", ref_audio=ref_wav
+                    )
+                    self.assertTrue(is_cloned)
+                    self.assertFalse(cached)
+                    self.assertTrue(out_wav.is_file())
+                    samples, sr = voice_sync.read_wav_mono(out_wav)
+                    self.assertEqual(sr, voice_sync.SAMPLE_RATE)
+                    self.assertGreater(len(samples), 40000)
+
+                # 3. HTTP UI + /api/cloned-voices + /api/tts with provider=pockettts
+                httpd, port, _mgr = studio_server.start_studio_server(port=0, projects_dir=tmp / "Projects")
+                base = f"http://127.0.0.1:{port}"
+                try:
+                    with urllib.request.urlopen(f"{base}/") as r:
+                        html = r.read().decode("utf-8")
+                        self.assertIn("localCloneBar", html)
+                        self.assertIn("setHfToken", html)
+
+                    up_req = urllib.request.Request(
+                        f"{base}/api/cloned-voices",
+                        data=ref_wav.read_bytes(),
+                        headers={
+                            "Content-Type": "application/octet-stream",
+                            "X-Filename": "my_voice.wav",
+                            "X-Voice-Name": "Channel Host",
+                        },
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(up_req) as r:
+                        up_res = json.loads(r.read().decode("utf-8"))
+                        self.assertEqual(up_res["voice_id"], "cloned:channel-host.wav")
+
+                    with urllib.request.urlopen(f"{base}/api/voices?provider=pockettts") as r:
+                        v_res = json.loads(r.read().decode("utf-8"))
+                        self.assertIn("cloned:channel-host.wav", {v["id"] for v in v_res["voices"]})
+
+                    with mock.patch.object(voice_sync, "get_pocket_tts_model", return_value=fake_model):
+                        tts_req = urllib.request.Request(
+                            f"{base}/api/tts",
+                            data=json.dumps({
+                                "text": "Testing unique cloned narrator voice.",
+                                "provider": "pockettts",
+                                "voice_id": "cloned:channel-host.wav",
+                            }).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(tts_req) as r:
+                            tts_res = json.loads(r.read().decode("utf-8"))
+                            self.assertEqual(tts_res["provider"], "pockettts")
+                            self.assertTrue(tts_res["cloned"])
+                            self.assertTrue(tts_res["audio_url"].startswith("/staging/"))
+                finally:
+                    httpd.shutdown()
+                    httpd.server_close()
+
+    def test_parallel_frame_buffer_and_worker_budget(self) -> None:
+        import threading
+
+        # Out-of-order puts with tight max_buffered must not deadlock head frame 0.
+        buf = render_video.FrameBuffer(max_buffered=8)
+        results: list[bytes] = []
+
+        def producer() -> None:
+            for f in list(range(1, 7)) + [0] + list(range(7, 16)):
+                self.assertTrue(buf.put(f, f"frame-{f}".encode("ascii")))
+
+        t = threading.Thread(target=producer, daemon=True)
+        t.start()
+        for expected in range(16):
+            results.append(buf.take_ordered(expected))
+        t.join(timeout=2.0)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(results, [f"frame-{i}".encode("ascii") for i in range(16)])
+
+        with mock.patch.object(render_video.os, "cpu_count", return_value=12), \
+             mock.patch.object(render_video, "_available_ram_mb", return_value=3200):
+            self.assertEqual(render_video.resolve_render_workers(0, 587), 4)
+            self.assertEqual(render_video.resolve_render_workers(3, 2), 2)
+        with mock.patch.object(render_video.os, "cpu_count", return_value=12), \
+             mock.patch.object(render_video, "_available_ram_mb", return_value=950):
+            self.assertEqual(render_video.resolve_render_workers(0, 587), 1)
+        with mock.patch.object(render_video.os, "cpu_count", return_value=12), \
+             mock.patch.object(render_video, "_available_ram_mb", return_value=8200):
+            self.assertEqual(render_video.resolve_render_workers(-1, 587), 12)
+            self.assertEqual(render_video._parse_workers_arg("max"), -1)
+
+    def test_upgraded_studio_templates_unicode_comprehension_and_non_robotic_engine(self) -> None:
+        catalog = history_db.load_catalog()
+        new_tpls = [
+            "toolkit-breakdown",
+            "algorithm-decoder",
+            "chalkboard-lecture",
+            "ui-cursor-walkthrough",
+            "timeline-chronicle",
+            "debate-duel",
+        ]
+        self.assertGreaterEqual(len(catalog["templates"]), 20)
+        for tid in new_tpls:
+            self.assertIn(tid, catalog["templates"])
+            self.assertIn(catalog["templates"][tid]["default_palette"], catalog["palettes"])
+
+        # Bengali/Unicode sentence segmentation & comprehension must preserve native words (not ASCII fallback)
+        bn_script = (
+            "আপনি একা একটা বিজনেস চালান। আজকে চারটা ফ্রি টুল বলব যেগুলা কাজে লাগে। "
+            "মেটা বিজনেস স্যুট দিয়ে একসাথে পোস্ট শিডিউল করতে পারবেন। বিক্রির কাজে ব্যাকআপ প্ল্যান রাখুন।"
+        )
+        segs = script_comprehension.segment_script_into_beats(bn_script)
+        self.assertGreaterEqual(len(segs), 3)
+        rec = script_comprehension.recommend_template_for_script(bn_script, catalog=catalog)
+        self.assertEqual(rec["recommended_template"], "toolkit-breakdown")
+        comp = script_comprehension.analyze_script(bn_script, template_id="toolkit-breakdown", catalog=catalog)
+        self.assertGreaterEqual(len(comp["beats"]), 3)
+        self.assertNotEqual(comp["beats"][0]["headline_text"], "KEY POINT")
+
+        # Audit rejects consecutive identical explicit character_side + shot_size
+        bad_tl = {
+            "duration_sec": 8.0,
+            "beats": [
+                {
+                    "id": "B1", "style": "character-acting", "start_sec": 0.0, "end_sec": 2.0,
+                    "shot_size": "medium", "character_side": "left", "camera": {"move": "push_in"},
+                    "comprehension_goal": "Hook", "visual_metaphor": "Desk", "sub_events": [{"at_sec": 0.5, "desc": "a"}],
+                },
+                {
+                    "id": "B2", "style": "editorial-motion", "start_sec": 2.0, "end_sec": 5.0,
+                    "shot_size": "wide", "camera": {"move": "pan_right"},
+                    "comprehension_goal": "Data", "visual_metaphor": "Chart", "sub_events": [{"at_sec": 0.5, "desc": "b"}],
+                },
+                {
+                    "id": "B3", "style": "character-acting", "start_sec": 5.0, "end_sec": 8.0,
+                    "shot_size": "medium", "character_side": "left", "camera": {"move": "pull_out"},
+                    "comprehension_goal": "Close", "visual_metaphor": "Desk", "sub_events": [{"at_sec": 0.5, "desc": "c"}],
+                },
+            ],
+        }
+        errs = plan_and_audit.audit_timeline(bad_tl)
+        self.assertTrue(any("character_side" in e for e in errs), errs)
+
+        # Verify new JS engine exports: CameraRig trajectory moves, resolveCharacterBlocking, new transitions & components
+        cam_url = (ENGINE_CORE / "camera.js").resolve().as_uri()
+        rig_url = (ENGINE_CORE / "rig2d.js").resolve().as_uri()
+        props_url = (ENGINE_CORE / "props.js").resolve().as_uri()
+        styles_url = (ENGINE_CORE / "styles.js").resolve().as_uri()
+        trans_url = (ENGINE_CORE / "transitions.js").resolve().as_uri()
+        js_check = f"""
+        import {{ CameraRig }} from '{cam_url}';
+        import {{ resolveCharacterBlocking }} from '{rig_url}';
+        import {{ drawOversizedCursor }} from '{props_url}';
+        import {{ drawSafeTopBanner, drawAppWindowCard, drawRadialGaugeCard, drawChalkboardBackdrop, drawPinnedCollageGrid }} from '{styles_url}';
+        import {{ renderTransition }} from '{trans_url}';
+        const rig = new CameraRig(1920, 1080);
+        const cOrbit = rig.resolveBeatCamera({{ beat: {{ camera: {{ move: 'orbit_arc' }} }}, localT: 2.0, progress: 0.5 }}, 60);
+        const cTail0 = rig.resolveBeatCamera({{ beat: {{ camera: {{ move: 'rack_push', zoom_start: 1.0, zoom_end: 1.08 }} }}, localT: 4.0, progress: 0.96 }}, 120);
+        const cTail1 = rig.resolveBeatCamera({{ beat: {{ camera: {{ move: 'rack_push', zoom_start: 1.0, zoom_end: 1.08 }} }}, localT: 4.5, progress: 1.0 }}, 135);
+        const b0 = resolveCharacterBlocking(0, {{ w: 1920, h: 1080 }});
+        const b1 = resolveCharacterBlocking(1, {{ w: 1920, h: 1080 }});
+        const b2 = resolveCharacterBlocking(2, {{ w: 1920, h: 1080 }});
+        console.log(JSON.stringify({{
+          orbitMoved: Math.abs(cOrbit.x) > 1 && Math.abs(cOrbit.y) > 1,
+          tailAlive: cTail1.zoom > cTail0.zoom,
+          sidesDistinct: new Set([b0.side, b1.side, b2.side]).size === 3,
+          scalesDistinct: new Set([b0.scale, b1.scale, b2.scale]).size === 3,
+          rightReachesLeft: b1.reachArm(1).a > 0 && b0.reachArm(1).a < 0,
+          exportsOk: [drawOversizedCursor, drawSafeTopBanner, drawAppWindowCard, drawRadialGaugeCard, drawChalkboardBackdrop, drawPinnedCollageGrid, renderTransition].every(fn => typeof fn === 'function'),
+        }}));
+        """
+        out = subprocess.check_output(["node", "--input-type=module", "-e", js_check], text=True)
+        res = json.loads(out.strip())
+        for k, v in res.items():
+            self.assertTrue(v, f"JS upgrade check failed for {k}: {res}")
+
+    def test_feed_aspect_ratios_and_extended_sfx_kinds(self):
+        # Verify 4:5 (1080x1350) and 1:1 (1080x1080) native dimensions in plan_and_audit
+        self.assertEqual(plan_and_audit.FORMAT_DIMS["4:5"], (1080, 1350))
+        self.assertEqual(plan_and_audit.FORMAT_DIMS["1:1"], (1080, 1080))
+        beats_cfg = {
+            "title": "Feed Ratio Test",
+            "slug": "feed_ratio_test",
+            "aspect_ratio": "4:5",
+            "fps": 30,
+            "beats": [
+                {
+                    "id": "B1",
+                    "style": "character-acting",
+                    "shot_size": "medium",
+                    "camera": {"move": "push_in"},
+                    "comprehension_goal": "Test 4:5 timeline build.",
+                    "visual_metaphor": "Character holding prop on counter.",
+                }
+            ],
+        }
+        tl = plan_and_audit.build_timeline(beats_cfg, [], 3.0)
+        self.assertEqual((tl["width"], tl["height"]), (1080, 1350))
+
+        # Verify extended comedy/foley SFX queries and DSP fallbacks
+        for kind in ("gulp", "boing", "bee_buzz", "crunch", "alarm"):
+            self.assertIn(kind, sfx_studio.YT_SFX_QUERIES)
+            sig = sfx_studio.synth_sfx(kind, seed=7)
+            self.assertGreater(len(sig), 4000)
+            self.assertTrue(np.all(np.isfinite(sig)))
 
 
 if __name__ == "__main__":
